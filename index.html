@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e17">
+<meta name="description" content="Chess Troll AI — copiloto de xadrez com Stockfish e IA. Modo Sobrevivência para prolongar a partida.">
+<title>Chess Troll AI — Copiloto de Xadrez</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%99%9A%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon">♞</span>
+    <div class="brand-text">
+      <h1>Chess Troll <em>AI</em></h1>
+      <p class="brand-sub" id="brandSub">copiloto · modo sobrevivência</p>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <div class="engine-pill" id="enginePill" title="Status do Stockfish">
+      <span class="dot" id="engineDot"></span>
+      <span id="engineText">iniciando motor…</span>
+    </div>
+    <button class="icon-btn" id="btnFlip" title="Girar tabuleiro" aria-label="Girar tabuleiro">⇅</button>
+    <button class="icon-btn" id="btnSettings" title="Configurações" aria-label="Configurações">⚙</button>
+  </div>
+</header>
+
+<main class="layout">
+
+  <!-- ============ CARTÃO DE PARTIDA / ESCOLHA DE COR ============ -->
+  <section class="card setup-card" id="setupCard">
+    <div class="setup-row">
+      <div class="color-choice" role="group" aria-label="Cor das suas peças">
+        <button class="color-btn selected" data-color="w" id="colorWhite"><span class="mini-piece">♘</span> Brancas</button>
+        <button class="color-btn" data-color="b" id="colorBlack"><span class="mini-piece">♞</span> Pretas</button>
+      </div>
+      <button class="btn primary" id="btnNewGame">Nova partida</button>
+    </div>
+    <p class="hint" id="setupHint">Você joga de <strong id="colorName">brancas</strong>. Informe os lances da partida e o sistema recomenda como prolongar o jogo.</p>
+  </section>
+
+  <!-- ============ STATUS / AVALIAÇÃO ============ -->
+  <section class="card eval-card">
+    <div class="eval-bar" aria-hidden="true"><div class="eval-fill" id="evalFill"></div><div class="eval-mid"></div></div>
+    <div class="eval-row">
+      <div class="eval-num"><span id="evalText">—</span><small id="evalWin"></small></div>
+      <div class="status-mid">
+        <span class="turn-badge" id="statusText">posição inicial</span>
+        <span class="duration" id="durationText"></span>
+      </div>
+      <div class="depth-badge" id="depthBadge">prof. —</div>
+    </div>
+  </section>
+
+  <!-- ============ TABULEIRO ============ -->
+  <section class="board-card">
+    <div class="board-wrap" id="boardWrap">
+      <div class="board" id="board" aria-label="Tabuleiro de xadrez"></div>
+      <svg class="arrows" id="boardArrows" viewBox="0 0 8 8" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+    <div class="board-actions">
+      <button class="btn ghost" id="btnUndo" title="Desfazer último lance">↶ Desfazer</button>
+      <button class="btn ghost" id="btnAnalyze" title="Reanalisar posição">⟳ Analisar</button>
+      <button class="btn ghost" id="btnReset" title="Reiniciar partida">■ Reiniciar</button>
+    </div>
+    <div class="analysis-progress" id="analysisProgress" hidden>
+      <div class="spinner"></div>
+      <span id="progressText">analisando…</span>
+    </div>
+  </section>
+
+  <!-- ============ ENTRADA DE LANCES ============ -->
+  <section class="card input-card">
+    <div class="card-head">
+      <h2>Informar lances</h2>
+      <span class="tag">SAN · UCI · PGN</span>
+    </div>
+    <textarea id="movesInput" rows="2" placeholder="Digite o lance do adversário (ex.: e5, Nf3, e7e5) ou cole vários: 1. e4 e5 2. Nf3 Nc6" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div class="input-row">
+      <button class="btn primary grow" id="btnApply">Aplicar lances</button>
+      <button class="btn ghost" id="btnPasteClip" title="Colar da área de transferência">📋 Colar</button>
+    </div>
+    <p class="input-error" id="inputError" hidden></p>
+    <p class="hint">Aceita <code>e4</code>, <code>Nf3</code>, <code>O-O</code>, <code>e2e4</code> e listas com numeração. A vez de cada jogador é detectada automaticamente.</p>
+  </section>
+
+  <!-- ============ AÇÕES RÁPIDAS ============ -->
+  <section class="quick-actions">
+    <button class="btn small" id="btnCopyRec" title="Copiar o lance recomendado">⧉ Copiar lance</button>
+    <button class="btn small" id="btnCopySeq" title="Copiar a sequência completa em SAN">⧉ Copiar lances</button>
+    <button class="btn small" id="btnExportPgn" title="Baixar a partida em PGN">⤓ Exportar PGN</button>
+    <button class="btn small" id="btnImportPgn" title="Importar partida em PGN">⤒ Importar PGN</button>
+  </section>
+
+  <!-- ============ RECOMENDAÇÕES ============ -->
+  <section class="card recs-card">
+    <div class="card-head">
+      <h2>Recomendações</h2>
+      <span class="tag" id="recsSub">aguardando sua vez…</span>
+    </div>
+    <div class="mode-switch" role="group" aria-label="Modo estratégico">
+      <button class="mode-chip selected" data-mode="survival" title="Prolongar a partida, evitando derrota rápida">🐢 Sobrevivência</button>
+      <button class="mode-chip" data-mode="win" title="Maximizar as chances de vitória: melhores lances, mate e conversão">⚔️ Vitória</button>
+      <button class="mode-chip" data-mode="fortress" title="Defesa extrema: rei protegido, jogo travado, empate quando precisa">🧱 Fortaleza</button>
+      <button class="mode-chip" data-mode="lightning" title="Caçar o mate mais rápido; sem mate, tempestade no rei">⚡ Mate</button>
+      <button class="mode-chip" data-mode="bait" title="Oferecer peça envenenada e armadilhas">🎣 Isca</button>
+      <button class="mode-chip" data-mode="mimic" title="Jogar no mesmo estilo do adversário — troll mode">🃏 Imitador</button>
+    </div>
+    <div class="rec-list" id="recList">
+      <div class="empty">As recomendações aparecem quando for a sua vez de jogar.</div>
+    </div>
+  </section>
+
+  <!-- ============ RESPOSTAS DO ADVERSÁRIO ============ -->
+  <section class="card replies-card" id="repliesCard" hidden>
+    <div class="card-head">
+      <h2>Respostas prováveis do adversário</h2>
+      <div class="chips" id="replyChips"></div>
+    </div>
+    <ol class="replies-list" id="repliesList"></ol>
+  </section>
+
+  <!-- ============ AMEAÇAS E TROCAS ============ -->
+  <div class="duo">
+    <section class="card threats-card">
+      <div class="card-head"><h2>Ameaças</h2></div>
+      <ul class="threats-list" id="threatsList"><li class="muted">—</li></ul>
+    </section>
+    <section class="card exchanges-card">
+      <div class="card-head"><h2>Trocas disponíveis</h2></div>
+      <ul class="exchanges-list" id="exchangesList"><li class="muted">—</li></ul>
+    </section>
+  </div>
+
+  <!-- ============ LINHAS DO MOTOR ============ -->
+  <section class="card lines-card">
+    <div class="card-head">
+      <h2>Linhas do Stockfish</h2>
+      <span class="tag" id="linesMeta">—</span>
+    </div>
+    <ol class="lines-list" id="linesList"><li class="muted">Sem análise ainda.</li></ol>
+  </section>
+
+  <!-- ============ HISTÓRICO ============ -->
+  <section class="card history-card">
+    <div class="card-head">
+      <h2>Histórico de lances</h2>
+      <span class="tag" id="historyMeta">0 lances</span>
+    </div>
+    <ol class="history-list" id="historyList"><li class="muted">Nenhum lance ainda.</li></ol>
+    <p class="hint">Toque em um lance para voltar a posição até ali.</p>
+  </section>
+
+  <!-- ============ IA ============ -->
+  <section class="card ai-card">
+    <div class="card-head">
+      <h2>Explicação com IA</h2>
+      <span class="tag" id="aiModelTag">IA não configurada</span>
+    </div>
+    <div class="input-row">
+      <button class="btn primary grow" id="btnAiExplain">✦ Explicar recomendações</button>
+      <button class="btn ghost" id="btnAiSettings">⚙ Configurar</button>
+    </div>
+    <p class="hint">A IA recebe FEN, PGN, a avaliação do Stockfish e as linhas calculadas. Ela explica em português simples — quem valida os lances é o motor.</p>
+    <div class="ai-output" id="aiOutput" hidden></div>
+    <div class="ai-history-head" id="aiHistoryHead" hidden><h3>Histórico de análises</h3><button class="link-btn" id="btnClearAiHistory">limpar</button></div>
+    <ul class="ai-history" id="aiHistoryList"></ul>
+  </section>
+
+  <footer class="foot">
+    <p>Stockfish (wasm) roda 100% no seu aparelho · chave de IA salva só neste navegador.</p>
+  </footer>
+</main>
+
+<!-- ============ MODAL: CONFIGURAÇÕES ============ -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2>Configurações</h2>
+      <button class="icon-btn" id="btnCloseSettings" aria-label="Fechar">✕</button>
+    </div>
+
+    <h3 class="modal-section">Análise do motor</h3>
+    <label class="field">
+      <span>Profundidade <output id="depthVal">14</output></span>
+      <input type="range" id="depthRange" min="8" max="22" step="1" value="14">
+    </label>
+    <label class="field">
+      <span>Tempo por posição <output id="movetimeVal">900 ms</output></span>
+      <input type="range" id="movetimeRange" min="300" max="3000" step="100" value="900">
+    </label>
+    <label class="field">
+      <span>Lances candidatos <output id="candVal">6</output></span>
+      <input type="range" id="candRange" min="3" max="10" step="1" value="6">
+    </label>
+
+    <h3 class="modal-section">Inteligência artificial</h3>
+    <label class="field">
+      <span>Provedor</span>
+      <select id="aiPreset">
+        <option value="openai">OpenAI</option>
+        <option value="groq">Groq</option>
+        <option value="openrouter">OpenRouter</option>
+        <option value="ollama">Ollama (local)</option>
+        <option value="custom">Personalizado (compatível OpenAI)</option>
+      </select>
+    </label>
+    <label class="field">
+      <span>URL da API</span>
+      <input type="url" id="aiUrl" placeholder="https://api.openai.com/v1/chat/completions" autocomplete="off">
+    </label>
+    <label class="field">
+      <span>Nome do modelo</span>
+      <input type="text" id="aiModel" placeholder="gpt-4o-mini" autocomplete="off">
+    </label>
+    <label class="field">
+      <span>API Key <button class="link-btn" id="btnToggleKey" type="button">mostrar</button></span>
+      <input type="password" id="aiKey" placeholder="sk-…" autocomplete="off">
+    </label>
+    <div class="input-row">
+      <button class="btn ghost grow" id="btnTestAi">Testar conexão</button>
+      <button class="btn primary grow" id="btnSaveAi">Salvar configuração</button>
+    </div>
+    <p class="test-result" id="aiTestResult" hidden></p>
+    <p class="hint">A chave fica apenas no <code>localStorage</code> deste navegador — nunca no código. Em deploy público, use um proxy no servidor.</p>
+
+    <h3 class="modal-section">Dados locais</h3>
+    <div class="input-row">
+      <button class="btn ghost grow" id="btnClearSavedGame">Apagar partida salva</button>
+      <button class="btn ghost grow" id="btnClearAiHistory2">Limpar análises de IA</button>
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn primary" id="btnSaveSettings">Salvar tudo</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: IMPORTAR PGN ============ -->
+<div class="modal" id="importModal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2>Importar PGN</h2>
+      <button class="icon-btn" id="btnCloseImport" aria-label="Fechar">✕</button>
+    </div>
+    <p class="hint">Cole o PGN abaixo ou escolha um arquivo <code>.pgn</code>. A posição atual será substituída.</p>
+    <textarea id="pgnText" rows="8" placeholder='[Event "Partida"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *' spellcheck="false"></textarea>
+    <label class="file-btn">
+      <input type="file" id="pgnFile" accept=".pgn,.txt,text/plain">
+      <span>📄 Escolher arquivo .pgn</span>
+    </label>
+    <p class="input-error" id="pgnError" hidden></p>
+    <div class="modal-foot">
+      <button class="btn ghost" id="btnCancelImport">Cancelar</button>
+      <button class="btn primary" id="btnDoImport">Importar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: PROMOÇÃO ============ -->
+<div class="modal" id="promoModal" hidden>
+  <div class="modal-box small">
+    <div class="modal-head"><h2>Promover para</h2></div>
+    <div class="promo-row" id="promoRow"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/pieces.js"></script>
+<script src="lib/chess.umd.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/survival.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

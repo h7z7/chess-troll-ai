@@ -1,0 +1,15 @@
+# dependências de desenvolvimento (testes e2e com Playwright) — não fazem parte do site
+node_modules/
+package.json
+package-lock.json
+
+# artefatos de desenvolvimento
+screenshot-*.png
+test_*.js
+*_debug.js
+__pycache__/
+*.pyc
+
+# nunca versionar segredos
+.env
+*.key
