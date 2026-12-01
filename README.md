@@ -2,11 +2,11 @@
 
 Copiloto de xadrez para celular com **Stockfish (WebAssembly)** rodando 100% no navegador e integração opcional com IA (OpenAI, Groq, OpenRouter, Ollama ou qualquer API compatível).
 
-O foco é o **Modo Sobrevivência**: encontrar a continuação **legal** que mais **prolonga a partida** — evitando mate rápido, trocas ruins e simplificações — sem escolher jogadas ruins de propósito. Além dele há **Modo Vitória** (virar o jogo), quatro modos "troll" (**Fortaleza**, **Mate Relâmpago**, **Isca** e **Imitador**) e três modos de estilo (**Bonito**, **Sacrifício** e **Enxuto**) — todos trocáveis com um toque no meio da partida.
+O foco é o **Modo Sobrevivência**: encontrar a continuação **legal** que mais **prolonga a partida** — evitando mate rápido, trocas ruins e simplificações — sem escolher jogadas ruins de propósito. Além dele há **Modo Vitória** (virar o jogo), quatro modos "troll" (**Fortaleza**, **Mate Relâmpago**, **Isca** e **Imitador**) e três modos de estilo (**Bonito**, **Sacrifício** e **Enxuto**) — todos trocáveis com um toque no meio da partida. E há um modo diferente de todos esses: **🎮 Jogar contra o site**, em que o próprio site faz o papel do adversário como um **amador de 600 a 900 Elo** — você joga no tabuleiro e a partida termina de verdade, com vitória, derrota ou empate.
 
-## Nove modos, trocados na hora
+## Nove modos de copiloto, trocados na hora
 
-No painel **Recomendações** há uma grade com nove chips: **🐢 Sobrevivência | ⚔️ Vitória | 🧱 Fortaleza | ⚡ Mate | 🎣 Isca | 🃏 Imitador | 🎨 Bonito | 🩸 Sacrifício | ♟️ Enxuto**. A troca reanalisa a posição na hora com o novo objetivo. Cada modo mostra três cartas:
+No painel **Recomendações** há uma grade com nove chips de copiloto (e, abaixo deles, o chip largo **🎮 Jogar contra o site** — veja a seção própria mais abaixo): **🐢 Sobrevivência | ⚔️ Vitória | 🧱 Fortaleza | ⚡ Mate | 🎣 Isca | 🃏 Imitador | 🎨 Bonito | 🩸 Sacrifício | ♟️ Enxuto**. A troca reanalisa a posição na hora com o novo objetivo. Cada modo mostra três cartas:
 
 - **Sobrevivência** (prolongar): *Mais defensiva* (elimina ameaças imediatas), *Mais longa* (maior duração estimada) e *Mais natural* (coerente com jogo humano). Se existir mate seu disponível, a carta "Mais longa" tende a evitá-lo — afinal, dar mate encerra a partida.
 - **Vitória** (vencer): *Melhor lance* (maior avaliação depois da melhor resposta do adversário; mate forçado tem prioridade e aparece como "xeque-mate!"), *Mais agressiva* (mate mais rápido, peças do adversário penduradas, xeques e ganho de material) e *Conversão sólida* (mantém a vantagem e simplifica com trocas favoráveis quando está na frente).
@@ -20,6 +20,18 @@ No painel **Recomendações** há uma grade com nove chips: **🐢 Sobrevivênci
 - **Enxuto** (ganhar com poucas peças): *Troca geral* — a maior captura disponível (entra como candidato mesmo se o motor não a listar; aceita até 0.8 peão de concessão porque simplificar é o objetivo e avisa quanto custa); *Final enxuto* — troca peças (não peões) para chegar a um final, com bônus para rei ativo; *Conversão mínima* — técnica com pouco material: encurralar o rei na borda/canto, aproximar o rei do rei dele, avançar peão passado, mate mais curto.
 
 Em todos os modos vale a mesma regra: **só lances legais, validados pelo Stockfish** — os modos troll mudam a *prioridade* entre os lances, nunca inventam lances. O modo escolhido fica salvo no navegador e vale também para a explicação da IA (o prompt muda conforme o objetivo).
+
+## Jogar contra o site (amador 600–900)
+
+O chip largo **🎮 Jogar contra o site** liga um modo diferente dos outros: em vez de copiloto, o site é o seu **adversário**. Você joga no tabuleiro (ou digita os seus lances) e ele responde sozinho, como uma pessoa iniciante faria.
+
+- **Três níveis**, escolhidos nos cartões do painel **Adversário**: **🧒 600** (erra bastante), **🧒 750** (erra de vez em quando) e **🧒 900** (erra pouco). O nível fica salvo e pode ser trocado no meio da partida (vale para os próximos lances dele).
+- **Como ele "erra":** o site pede ao Stockfish a lista de lances possíveis com avaliação e escolhe com ruído — quanto menor o nível, mais ele aceita lances piores, maior a chance de "escapar" um lance fraco de vez em quando e menor a chance de enxergar um mate na hora. Ele também tem gostos de iniciante (gosta de capturar, de desenvolver cavalos e bispos, de dar xeque). Nunca joga lance ilegal.
+- **Sem dicas:** no modo Jogar ficam escondidas as recomendações, as linhas do motor, a avaliação e a explicação com IA — você joga por conta própria. A barra de avaliação mostra só "sem dicas".
+- **Fim de partida de verdade:** xeque-mate, afogamento, empate por material insuficiente/tripla repetição ou **Desistir** abrem o resultado (**🏆 Você venceu! / 💀 Você perdeu / 🤝 Empate**) e entram no **placar contra o site** (vitórias · derrotas · empates), salvo no navegador. **Jogar de novo** começa outra partida na hora.
+- **Desfazer** volta dois lances (o dele e o seu) e **Reiniciar** zera a partida sem contar nada no placar. Se você desfizer depois do fim da partida, o resultado é tirado do placar.
+- Jogando de **pretas**, o site (brancas) faz o primeiro lance sozinho. A partida em andamento é salva e restaurada ao recarregar a página; o PGN exportado traz `Site (amador 750)` no cabeçalho e o resultado real.
+- O nível de Elo é uma **calibragem aproximada** de estilo (ruído sobre a avaliação do motor), não um motor com rating certificado — serve para ter um adversário que erra como gente, do iniciante ao intermediário.
 
 ## Fluxo de uso (Chess.com no Chromebook + site no celular)
 
@@ -56,6 +68,7 @@ chess-troll-ai/
 │   ├── pieces.js           # peças SVG estilo Cburnett embutidas (offline)
 │   ├── storage.js          # localStorage: configurações, partida, histórico de IA
 │   ├── engine.js           # wrapper UCI do Stockfish (worker + fila de análises)
+│   ├── bot.js              # adversário amador (600–900) do modo Jogar: escolha com ruído sobre a avaliação
 │   ├── survival.js         # modo sobrevivência: notas, ameaças, trocas, duração
 │   ├── ai.js               # cliente de IA compatível com OpenAI Chat Completions
 │   ├── ui.js               # tabuleiro interativo (toque/arrastar), setas, toast
@@ -122,6 +135,7 @@ A IA recebe FEN, PGN, avaliação do Stockfish, as linhas calculadas, as três r
 - A estimativa de duração da partida é heurística.
 - Nos modos troll (Isca, Imitador) o site aceita perder um pouco de avaliação de propósito, mas nunca mais que os limites descritos acima; se o limite estourar, a carta mostra que a "trollada" não está disponível e cai para o lance mais seguro.
 - Peças em SVG embutidas: o visual é o mesmo em qualquer aparelho, sem depender de fontes.
+- No modo **Jogar contra o site**, o "Elo" do adversário é uma calibragem de ruído sobre o Stockfish, não um rating medido — os 600/750/900 indicam "erra muito / médio / pouco".
 
 ## Reconstruir os assets (opcional)
 
