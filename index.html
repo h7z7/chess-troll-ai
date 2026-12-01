@@ -43,19 +43,6 @@
     <p class="hint" id="setupHint">Você joga de <strong id="colorName">brancas</strong>. Informe os lances da partida e o sistema recomenda como prolongar o jogo.</p>
   </section>
 
-  <!-- ============ RESULTADO (jogo contra o amador) ============ -->
-  <div class="modal" id="resultModal" hidden>
-    <div class="modal-box small result-box">
-      <div class="result-emoji" id="resultEmoji">🏆</div>
-      <h2 id="resultTitle">Você venceu!</h2>
-      <p class="result-sub" id="resultSub"></p>
-      <div class="result-actions">
-        <button class="btn primary grow" id="btnRematch">Jogar de novo</button>
-        <button class="btn ghost" id="btnResultClose">Ver tabuleiro</button>
-      </div>
-    </div>
-  </div>
-
   <!-- ============ STATUS / AVALIAÇÃO ============ -->
   <section class="card eval-card">
     <div class="eval-bar" aria-hidden="true"><div class="eval-fill" id="evalFill"></div><div class="eval-mid"></div></div>
@@ -112,7 +99,7 @@
   <!-- ============ RECOMENDAÇÕES ============ -->
   <section class="card recs-card">
     <div class="card-head">
-      <h2 id="recsTitle">Recomendações</h2>
+      <h2>Recomendações</h2>
       <span class="tag" id="recsSub">aguardando sua vez…</span>
     </div>
     <div class="mode-switch" role="group" aria-label="Modo estratégico">
@@ -125,7 +112,6 @@
       <button class="mode-chip" data-mode="beauty" title="Jogar bonito: garfo, cravada, espeto, descoberta, raio-X — só quando é bom">🎨 Bonito</button>
       <button class="mode-chip" data-mode="sacrifice" title="Sacrificar peças de propósito, mas só quando o motor confirma que ganha">🩸 Sacrifício</button>
       <button class="mode-chip" data-mode="minimal" title="Trocar tudo e vencer com poucas peças">♟️ Enxuto</button>
-      <button class="mode-chip play-chip" data-mode="play" title="Jogar contra o site: ele faz o papel de um amador de 600 a 900 Elo, errando como uma pessoa. A partida termina de verdade — você pode ganhar ou perder">🎮 Jogar contra o site</button>
     </div>
     <div class="rec-list" id="recList">
       <div class="empty">As recomendações aparecem quando for a sua vez de jogar.</div>
@@ -294,7 +280,6 @@
 <script src="lib/chess.umd.js"></script>
 <script src="js/storage.js"></script>
 <script src="js/engine.js"></script>
-<script src="js/bot.js"></script>
 <script src="js/survival.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/ui.js"></script>

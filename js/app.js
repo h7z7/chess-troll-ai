@@ -36,8 +36,7 @@ window.CTA = window.CTA || {};
   var MODE_NAME = {
     survival: 'Sobrevivência', win: 'Vitória', fortress: 'Fortaleza',
     lightning: 'Mate Relâmpago', bait: 'Isca', mimic: 'Imitador',
-    beauty: 'Bonito', sacrifice: 'Sacrifício', minimal: 'Enxuto',
-    play: 'Jogar'   // contra o site (amador 600–900) — js/bot.js
+    beauty: 'Bonito', sacrifice: 'Sacrifício', minimal: 'Enxuto'
   };
 
   var state = {
@@ -53,14 +52,7 @@ window.CTA = window.CTA || {};
     activeRec: 'longest',
     replyKind: 'longest',
     pendingAnalyze: false,
-    restored: false,
-    // modo Jogar (contra o site)
-    botTimer: null,        // timeout do próximo lance do amador
-    lastBot: null,        // último lance do site ({san, note, …})
-    forcedResult: null,   // desistência: { text }
-    resultRecorded: false, // resultado já contado no placar
-    resultShown: false,   // modal de resultado já exibido para esta partida
-    lastResultKind: null  // 'win' | 'loss' | 'draw'
+    restored: false
   };
   var board = null;
 
@@ -69,8 +61,7 @@ window.CTA = window.CTA || {};
   function boot() {
     state.settings = NS.Store.loadSettings();
     state.userColor = state.settings.userColor === 'b' ? 'b' : 'w';
-    if (state.settings.mode !== 'play' && !NS.Survival.MODE_KINDS[state.settings.mode]) state.settings.mode = 'survival';
-    if (!NS.Bot || !NS.Bot.level(state.settings.playElo)) state.settings.playElo = 750;
+    if (!NS.Survival.MODE_KINDS[state.settings.mode]) state.settings.mode = 'survival';
 
     var saved = NS.Store.loadGame();
     if (saved && saved.pgn) {
@@ -80,9 +71,6 @@ window.CTA = window.CTA || {};
         state.chess = c;
         state.userColor = saved.userColor === 'b' ? 'b' : 'w';
         state.restored = c.history().length > 0;
-        state.resultRecorded = !!saved.result;
-        state.lastResultKind = saved.result || null;
-        state.resultShown = !!saved.result; // não reaparece o modal ao recarregar
       } catch (e) { /* partida salva inválida → começa do zero */ }
     }
 
@@ -100,7 +88,6 @@ window.CTA = window.CTA || {};
     updateAiTag();
     renderAiHistory();
     if (state.restored) NS.UI.toast('Partida anterior restaurada');
-    if (isPlayMode()) maybeAnalyze(); // se o site joga de brancas, ele começa
   }
 
   /* ============================ motor ============================ */
@@ -133,21 +120,17 @@ window.CTA = window.CTA || {};
 
   function maybeAnalyze() {
     state.analysisToken++;
-    clearTimeout(state.botTimer);
-    hideProgress(); // uma análise anterior (ou troca de modo) não deixa a barra presa
     var token = state.analysisToken;
-    var status = effectiveStatus();
+    var status = NS.Survival.gameStatus(state.chess);
 
     if (status.over) {
       state.analysis = null; state.lightEval = null;
       hideProgress();
-      if (isPlayMode()) { renderPlayGameOver(status); renderStatus(); renderBoard(); return; }
       renderPanelsForGameOver(status);
       renderStatus();
       renderBoard();
       return;
     }
-    if (isPlayMode()) { scheduleBotMove(token); return; }
     if (!state.engineReady) { state.pendingAnalyze = true; return; }
 
     if (state.chess.turn() === state.userColor) runFullAnalysis(token);
@@ -239,36 +222,17 @@ window.CTA = window.CTA || {};
   }
 
   function currentKinds() {
-    if (state.settings.mode === 'play') return []; // no modo Jogar não há recomendações
     return NS.Survival.MODE_KINDS[state.settings.mode] || NS.Survival.MODE_KINDS.survival;
   }
 
-  function isPlayMode() { return state.settings.mode === 'play'; }
-  function botLevel() { return NS.Bot.level(state.settings.playElo) || NS.Bot.LEVELS[750]; }
-  function otherColor(c) { return c === 'w' ? 'b' : 'w'; }
-
-  /** Status da partida: tabuleiro (chess.js) ou desistência no modo Jogar. */
-  function effectiveStatus() {
-    if (state.forcedResult) {
-      return { over: true, code: 'resign', winner: otherColor(state.userColor), text: state.forcedResult.text, result: state.userColor === 'w' ? '0-1' : '1-0' };
-    }
-    return NS.Survival.gameStatus(state.chess);
-  }
-
-  function playResultKind(status) {
-    if (!status.winner) return 'draw';
-    return status.winner === state.userColor ? 'win' : 'loss';
-  }
-
   function setMode(mode) {
-    if (mode !== 'play' && !NS.Survival.MODE_KINDS[mode]) return;
+    if (!NS.Survival.MODE_KINDS[mode]) return;
     if (state.settings.mode === mode) return;
-    clearTimeout(state.botTimer);
     state.settings.mode = mode;
     NS.Store.saveSettings(state.settings);
     var kinds = currentKinds();
-    state.activeRec = kinds[0] || null;
-    state.replyKind = kinds[0] || null;
+    state.activeRec = kinds[0];
+    state.replyKind = kinds[0];
     state.analysis = null;
     updateModeUI();
     renderAll();
@@ -276,191 +240,13 @@ window.CTA = window.CTA || {};
   }
 
   function updateModeUI() {
-    var m = (state.settings.mode === 'play' || NS.Survival.MODE_KINDS[state.settings.mode]) ? state.settings.mode : 'survival';
+    var m = NS.Survival.MODE_KINDS[state.settings.mode] ? state.settings.mode : 'survival';
     state.settings.mode = m;
     Array.prototype.forEach.call(document.querySelectorAll('.mode-chip'), function (el) {
       el.classList.toggle('selected', el.getAttribute('data-mode') === m);
     });
     var sub = $('brandSub');
-    if (sub) sub.textContent = isPlayMode()
-      ? 'jogando contra o site · amador ' + botLevel().elo
-      : 'copiloto · modo ' + (MODE_NAME[m] || 'sobrevivência').toLowerCase();
-    // No modo Jogar o site joga sozinho: sem "reanalisar", sem dicas de IA e sem card de IA.
-    $('btnAnalyze').hidden = isPlayMode();
-    $('recsTitle').textContent = isPlayMode() ? 'Adversário' : 'Recomendações';
-    var aiCard = document.querySelector('.ai-card');
-    if (aiCard) aiCard.hidden = isPlayMode();
-    updateColorButtons();
-  }
-
-  /* ====================== modo Jogar (contra o site) ====================== */
-
-  /** Vez do site → agenda o lance do amador; vez do usuário → só mostra o painel. */
-  function scheduleBotMove(token) {
-    clearTimeout(state.botTimer);
-    if (state.chess.turn() === state.userColor) { renderPlayPanel({}); return; }
-    renderPlayPanel({ thinking: true });
-    if (!state.engineReady) { state.pendingAnalyze = true; return; }
-    var chess = state.chess;
-    var levelKey = state.settings.playElo;
-    state.botTimer = setTimeout(runBot, 450 + Math.random() * 650); // "pensando" como uma pessoa
-
-    function runBot() {
-      if (token !== state.analysisToken || state.chess !== chess) return;
-      NS.Bot.chooseMove({
-        engine: state.engine,
-        chess: chess,
-        settings: state.settings,
-        levelKey: levelKey,
-        isCancelled: function () { return token !== state.analysisToken; }
-      }).then(function (mv) {
-        if (token !== state.analysisToken || state.chess !== chess) return;
-        try {
-          state.chess.move({ from: mv.from, to: mv.to, promotion: mv.promotion || 'q' });
-        } catch (e) {
-          NS.UI.toast('Lance do site recusado: ' + (e.message || e));
-          renderPlayPanel({ error: 'o site tentou um lance ilegal' });
-          return;
-        }
-        state.lastBot = mv;
-        afterMove();
-      }).catch(function (err) {
-        if (token !== state.analysisToken || (err && err.cancelled)) return;
-        NS.UI.toast('Erro no adversário: ' + (err.message || err));
-        renderPlayPanel({ error: (err && err.message) || String(err) });
-      });
-    }
-  }
-
-  function renderPlayPanel(opts) {
-    opts = opts || {};
-    var status = effectiveStatus();
-    var lvl = botLevel();
-    var score = NS.Store.loadScore();
-    var html = '<div class="play-score" id="playScore" aria-label="Placar contra o site">' +
-      '<span>Placar contra o site</span>' +
-      '<strong>🏆 <span id="scoreWins">' + score.wins + '</span> · 💀 <span id="scoreLosses">' + score.losses + '</span> · 🤝 <span id="scoreDraws">' + score.draws + '</span></strong></div>';
-
-    html += '<div class="level-grid" role="group" aria-label="Nível do amador">';
-    Object.keys(NS.Bot.LEVELS).forEach(function (k) {
-      var L = NS.Bot.LEVELS[k];
-      var sel = String(L.elo) === String(lvl.elo);
-      html += '<button class="level-card' + (sel ? ' selected' : '') + '" data-elo="' + L.elo + '"' +
-        ' title="O site joga como um amador de ~' + L.elo + ' Elo — ' + L.desc + '">' +
-        '🧒 ' + L.elo + ' Elo<small>' + L.desc + '</small></button>';
-    });
-    html += '</div>';
-
-    if (status.over) {
-      var kind = playResultKind(status);
-      html += '<div class="play-result ' + kind + '" id="playResult">' +
-        (kind === 'win' ? '🏆 Você venceu' : kind === 'loss' ? '💀 Você perdeu' : '🤝 Empate') +
-        ' — ' + esc(status.text) + '</div>';
-      html += '<div class="play-actions"><button class="btn primary grow" id="btnPlayAgain">🔁 Jogar de novo</button>' +
-        '<button class="btn ghost" id="btnSeeBoard">Ver tabuleiro</button></div>';
-    } else if (opts.thinking) {
-      html += '<p class="play-status" id="playStatus">🧒 Amador ' + lvl.elo + ' pensando…</p>';
-      html += '<div class="play-actions"><button class="btn ghost grow" id="btnResign">🏳 Desistir</button>' +
-        '<button class="btn ghost" id="btnPlayNew">■ Reiniciar</button></div>';
-    } else {
-      html += '<p class="play-status" id="playStatus"><strong>Sua vez.</strong> Jogue no tabuleiro ou digite o lance.' +
-        (opts.error ? ' <em>' + esc(opts.error) + '</em>' : '') +
-        (state.lastBot && !opts.error ? ' O site jogou <strong>' + esc(state.lastBot.san) + '</strong> — ' + esc(state.lastBot.note) + '.' : '') +
-        '</p>';
-      if (opts.error) {
-        html += '<div class="play-actions"><button class="btn primary grow" id="btnBotRetry">↻ Tentar de novo</button>' +
-          '<button class="btn ghost" id="btnPlayNew">■ Reiniciar</button></div>';
-      } else {
-        html += '<div class="play-actions"><button class="btn ghost grow" id="btnResign">🏳 Desistir</button>' +
-          '<button class="btn ghost" id="btnPlayNew">■ Reiniciar</button></div>';
-      }
-    }
-
-    $('recsSub').textContent = status.over ? 'partida encerrada' : (opts.thinking ? 'vez do site…' : 'sua vez');
-    $('recList').innerHTML = html;
-    $('repliesCard').hidden = true;
-    $('threatsList').innerHTML = '<li class="muted">—</li>';
-    $('exchangesList').innerHTML = '<li class="muted">—</li>';
-    $('linesList').innerHTML = '<li class="muted">No modo Jogar você joga sozinho — sem linhas nem dicas.</li>';
-    $('linesMeta').textContent = '—';
-
-    Array.prototype.forEach.call(document.querySelectorAll('.level-card'), function (b) {
-      b.addEventListener('click', function () { setPlayElo(b.getAttribute('data-elo')); });
-    });
-    bindIfExists('btnResign', resign);
-    bindIfExists('btnPlayNew', function () { resetGame(); });
-    bindIfExists('btnPlayAgain', function () { hideResult(); resetGame(true); });
-    bindIfExists('btnSeeBoard', hideResult);
-    bindIfExists('btnBotRetry', function () { maybeAnalyze(); });
-  }
-
-  function bindIfExists(id, fn) {
-    var el = document.getElementById(id);
-    if (el) el.addEventListener('click', fn);
-  }
-
-  function setPlayElo(elo) {
-    var lvl = NS.Bot.level(elo);
-    if (!lvl) return;
-    state.settings.playElo = lvl.elo;
-    NS.Store.saveSettings(state.settings);
-    updateModeUI();
-    NS.UI.toast('Adversário: amador ' + lvl.elo + ' — vale para os próximos lances dele');
-    if (isPlayMode() && !effectiveStatus().over) renderPlayPanel({ thinking: state.chess.turn() !== state.userColor });
-  }
-
-  function recordResult(kind) {
-    if (state.resultRecorded) return;
-    state.resultRecorded = true;
-    state.lastResultKind = kind;
-    NS.Store.addScore(kind, 1);
-    saveGame();
-  }
-
-  function unrecordResult() {
-    if (!state.resultRecorded) return;
-    NS.Store.addScore(state.lastResultKind || 'draw', -1);
-    state.resultRecorded = false;
-    state.lastResultKind = null;
-    saveGame();
-  }
-
-  /** Volta ao estado "partida em andamento" (novo jogo, desfazer depois do fim, importar PGN). */
-  function resetPlayResult() {
-    state.forcedResult = null;
-    state.resultRecorded = false;
-    state.resultShown = false;
-    state.lastResultKind = null;
-  }
-
-  function renderPlayGameOver(status) {
-    var kind = playResultKind(status);
-    recordResult(kind);
-    renderPlayPanel({});
-    showResult(kind, status.text);
-  }
-
-  function showResult(kind, text) {
-    if (state.resultShown) return;
-    state.resultShown = true;
-    var map = { win: ['🏆', 'Você venceu!'], loss: ['💀', 'Você perdeu'], draw: ['🤝', 'Empate'] };
-    var m = map[kind] || map.draw;
-    var moves = Math.ceil(state.chess.history().length / 2);
-    $('resultEmoji').textContent = m[0];
-    $('resultTitle').textContent = m[1];
-    $('resultSub').textContent = text + ' · ' + moves + (moves === 1 ? ' lance' : ' lances') + ' contra o amador ' + botLevel().elo;
-    $('resultModal').hidden = false;
-    $('resultModal').setAttribute('data-result', kind);
-  }
-
-  function hideResult() { $('resultModal').hidden = true; }
-
-  function resign() {
-    if (!isPlayMode() || effectiveStatus().over) return;
-    if (!window.confirm('Desistir da partida contra o site? Conta como derrota no placar.')) return;
-    clearTimeout(state.botTimer);
-    state.forcedResult = { text: 'Você desistiu' };
-    maybeAnalyze();
+    if (sub) sub.textContent = 'copiloto · modo ' + (MODE_NAME[m] || 'sobrevivência').toLowerCase();
   }
 
   function kingSquare(color) {
@@ -498,7 +284,7 @@ window.CTA = window.CTA || {};
   }
 
   function renderStatus() {
-    var status = effectiveStatus();
+    var status = NS.Survival.gameStatus(state.chess);
     var src = state.analysis || state.lightEval;
     var sw = src ? src.evalWhite : null;
     var prob = sw ? NS.Survival.whiteWinProb(sw) : 0.5;
@@ -506,7 +292,7 @@ window.CTA = window.CTA || {};
 
     $('evalFill').style.width = (prob * 100).toFixed(1) + '%';
     $('evalText').textContent = src ? src.evalUserText : '—';
-    $('evalWin').textContent = isPlayMode() ? 'sem dicas' : (sw ? Math.round(prob * 100) + '% brancas' : '');
+    $('evalWin').textContent = sw ? Math.round(prob * 100) + '% brancas' : '';
 
     var st = $('statusText');
     st.className = 'turn-badge';
@@ -517,9 +303,9 @@ window.CTA = window.CTA || {};
       st.textContent = 'Xeque! ' + (turn === state.userColor ? 'Sua vez' : 'vez do adversário');
       st.classList.add('check');
     } else {
-      st.textContent = isPlayMode()
-        ? (turn === state.userColor ? 'Sua vez' : 'Vez do site…')
-        : (turn === state.userColor ? 'Sua vez — escolha o lance' : 'Vez do adversário — informe o lance');
+      st.textContent = turn === state.userColor
+        ? 'Sua vez — escolha o lance'
+        : 'Vez do adversário — informe o lance';
     }
     $('durationText').textContent = (src && src.duration && src.duration.moves)
       ? 'duração estimada: ' + src.duration.text : '';
@@ -668,16 +454,7 @@ window.CTA = window.CTA || {};
 
   /* ============================ lances ============================ */
 
-  /** Modo Jogar: o usuário só move na vez dele; partida encerrada não aceita lances. */
-  function canUserMoveNow() {
-    if (!isPlayMode()) return true;
-    if (effectiveStatus().over) { NS.UI.toast('Partida encerrada — clique em “Jogar de novo”.'); return false; }
-    if (state.chess.turn() !== state.userColor) { NS.UI.toast('Espere: é a vez do site.'); return false; }
-    return true;
-  }
-
   function applyMoveObj(from, to, promotion) {
-    if (!canUserMoveNow()) return;
     try {
       state.chess.move({ from: from, to: to, promotion: promotion || 'q' });
       afterMove();
@@ -710,8 +487,6 @@ window.CTA = window.CTA || {};
     errBox.hidden = true;
     var text = $('movesInput').value;
     if (!text.trim()) return;
-    if (isPlayMode() && effectiveStatus().over) { showInputError('Partida encerrada — clique em “Jogar de novo” para outra partida.'); return; }
-    if (isPlayMode() && state.chess.turn() !== state.userColor) { showInputError('No modo Jogar o site faz os lances dele sozinho — espere a sua vez.'); return; }
 
     var clean = text.replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
 
@@ -721,8 +496,6 @@ window.CTA = window.CTA || {};
       try { pc.loadPgn(clean); }
       catch (e) { showInputError('PGN inválido: ' + (e.message || e)); return; }
       state.chess = pc;
-      resetPlayResult();
-      hideResult();
       $('movesInput').value = '';
       afterMove();
       NS.UI.toast('PGN importado (' + pc.history().length + ' lances)');
@@ -736,7 +509,6 @@ window.CTA = window.CTA || {};
       var raw = tokens[i];
       var t = normalizeToken(raw);
       if (t === null || t === '') continue;
-      if (isPlayMode() && state.chess.turn() !== state.userColor) { lastError = { token: raw, playTurn: true }; break; }
       var mv = null;
       var amb = ambiguousSan(state.chess, t);
       if (amb) { lastError = { token: raw, amb: amb }; break; }
@@ -751,9 +523,7 @@ window.CTA = window.CTA || {};
 
     if (lastError) {
       var side = state.chess.turn() === 'w' ? 'brancas' : 'pretas';
-      showInputError(lastError.playTurn
-        ? 'No modo Jogar você informa só os seus lances — o site joga os dele. (“' + lastError.token + '” não foi aplicado)' + (applied ? ' ' + applied + ' lance(s) anterior(es) já foram aplicados.' : '')
-        : lastError.amb
+      showInputError(lastError.amb
         ? 'Lance ambíguo: “' + lastError.token + '” — mais de uma peça pode ir para essa casa. Use ' +
           lastError.amb.join(' ou ') + '.' + (applied ? ' ' + applied + ' lance(s) anterior(es) já foram aplicados.' : '')
         : 'Lance inválido: “' + lastError.token + '” (vez das ' + side + ').' +
@@ -795,35 +565,24 @@ window.CTA = window.CTA || {};
   }
 
   function undo() {
-    var wasOver = isPlayMode() && effectiveStatus().over;
     if (!state.chess.undo()) { NS.UI.toast('Nada para desfazer'); return; }
-    // Modo Jogar: desfazer também o lance do site para voltar à sua vez.
-    if (isPlayMode() && !state.chess.history().length) state.lastBot = null;
-    else if (isPlayMode() && state.chess.turn() !== state.userColor) state.chess.undo();
-    if (wasOver) { unrecordResult(); state.forcedResult = null; state.resultShown = false; hideResult(); }
     afterMove();
   }
 
   function rewindTo(ply) {
     var target = ply + 1;
     if (target >= state.chess.history().length) return;
-    if (isPlayMode() && effectiveStatus().over) { unrecordResult(); state.forcedResult = null; state.resultShown = false; hideResult(); }
     while (state.chess.history().length > target) state.chess.undo();
     afterMove();
     NS.UI.toast('Posição revertida');
   }
 
-  function resetGame(force) {
-    if (!force && state.chess.history().length &&
-        !window.confirm(isPlayMode() ? 'Reiniciar a partida contra o site? O histórico atual será apagado.' : 'Reiniciar a partida? O histórico atual será apagado.')) return;
-    clearTimeout(state.botTimer);
+  function resetGame() {
+    if (state.chess.history().length &&
+        !window.confirm('Reiniciar a partida? O histórico atual será apagado.')) return;
     state.chess = new Chess();
     state.analysis = null;
     state.lightEval = null;
-    resetPlayResult();
-    state.lastBot = null;
-    hideResult();
-    $('inputError').hidden = true;
     if (state.engineReady) state.engine.newGame().catch(function () {});
     saveGame();
     renderAll();
@@ -846,11 +605,7 @@ window.CTA = window.CTA || {};
   function updateColorButtons() {
     $('colorWhite').classList.toggle('selected', state.userColor === 'w');
     $('colorBlack').classList.toggle('selected', state.userColor === 'b');
-    var cor = state.userColor === 'w' ? 'brancas' : 'pretas';
-    var hint = $('setupHint');
-    if (hint) hint.innerHTML = isPlayMode()
-      ? 'Você joga de <strong id="colorName">' + cor + '</strong> contra o site (amador ' + botLevel().elo + '). Faça seus lances no tabuleiro ou digite-os — o site responde sozinho e a partida termina com vitória, derrota ou empate.'
-      : 'Você joga de <strong id="colorName">' + cor + '</strong>. Informe os lances da partida e o sistema recomenda como prolongar o jogo.';
+    $('colorName').textContent = state.userColor === 'w' ? 'brancas' : 'pretas';
   }
 
   /* ============================ promoção ============================ */
@@ -879,7 +634,7 @@ window.CTA = window.CTA || {};
 
   function buildPgn() {
     var hist = state.chess.history();
-    var status = effectiveStatus();
+    var status = NS.Survival.gameStatus(state.chess);
     var d = new Date();
     function pad(n) { return (n < 10 ? '0' : '') + n; }
     var date = d.getFullYear() + '.' + pad(d.getMonth() + 1) + '.' + pad(d.getDate());
@@ -893,14 +648,14 @@ window.CTA = window.CTA || {};
       '[Site "Local"]\n' +
       '[Date "' + date + '"]\n' +
       '[Round "-"]\n' +
-      '[White "' + (state.userColor === 'w' ? 'Você' : (isPlayMode() ? 'Site (amador ' + botLevel().elo + ')' : 'Adversário')) + '"]\n' +
-      '[Black "' + (state.userColor === 'b' ? 'Você' : (isPlayMode() ? 'Site (amador ' + botLevel().elo + ')' : 'Adversário')) + '"]\n' +
+      '[White "' + (state.userColor === 'w' ? 'Você' : 'Adversário') + '"]\n' +
+      '[Black "' + (state.userColor === 'b' ? 'Você' : 'Adversário') + '"]\n' +
       '[Result "' + status.result + '"]\n\n' +
       body + status.result + '\n';
   }
 
   function saveGame() {
-    NS.Store.saveGame({ pgn: buildPgn(), userColor: state.userColor, result: state.resultRecorded ? (state.lastResultKind || 'draw') : null });
+    NS.Store.saveGame({ pgn: buildPgn(), userColor: state.userColor });
   }
 
   function exportPgn() {
@@ -1082,10 +837,8 @@ window.CTA = window.CTA || {};
     });
 
     $('btnUndo').addEventListener('click', undo);
-    $('btnReset').addEventListener('click', function () { resetGame(); });
-    $('btnNewGame').addEventListener('click', function () { resetGame(); });
-    $('btnRematch').addEventListener('click', function () { hideResult(); resetGame(true); });
-    $('btnResultClose').addEventListener('click', hideResult);
+    $('btnReset').addEventListener('click', resetGame);
+    $('btnNewGame').addEventListener('click', resetGame);
     $('btnAnalyze').addEventListener('click', function () { maybeAnalyze(); });
     $('btnFlip').addEventListener('click', function () {
       state.flipped = !state.flipped;

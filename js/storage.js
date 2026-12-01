@@ -9,15 +9,13 @@ window.CTA = window.CTA || {};
   var KEY_SETTINGS = 'cta.settings.v1';
   var KEY_GAME = 'cta.game.v1';
   var KEY_AI_HIST = 'cta.aiHistory.v1';
-  var KEY_SCORE = 'cta.score.v1'; // placar do modo Jogar (contra o site)
 
   var DEFAULT_SETTINGS = {
     depth: 14,          // profundidade do Stockfish na análise principal
     movetime: 900,      // ms por posição na análise principal
     candidates: 6,      // quantos lances candidatos o modo sobrevivência avalia
     userColor: 'w',
-    playElo: 750,      // nível do amador no modo 'play' (600 | 750 | 900) — ver js/bot.js
-    mode: 'survival',   // 'survival' | 'win' | 'fortress' | 'lightning' | 'bait' | 'mimic' | 'beauty' | 'sacrifice' | 'minimal' (ver js/survival.js MODE_PAIRS)
+    mode: 'survival',   // 'survival' | 'win' | 'fortress' | 'lightning' | 'bait' | 'mimic' (ver js/survival.js MODE_PAIRS)
     ai: {
       preset: 'openai',
       url: 'https://api.openai.com/v1/chat/completions',
@@ -38,12 +36,6 @@ window.CTA = window.CTA || {};
   }
   function remove(key) {
     try { window.localStorage.removeItem(key); } catch (e) { /* sem storage */ }
-  }
-
-  /** Placar contra o site: {wins, losses, draws}. */
-  function loadScore() {
-    var s = read(KEY_SCORE, {});
-    return { wins: +s.wins || 0, losses: +s.losses || 0, draws: +s.draws || 0 };
   }
 
   function merge(base, over) {
@@ -73,7 +65,6 @@ window.CTA = window.CTA || {};
       return write(KEY_GAME, {
         pgn: game.pgn,
         userColor: game.userColor,
-        result: game.result || null,   // 'win' | 'loss' | 'draw' já contabilizado (modo Jogar)
         ts: Date.now()
       });
     },
@@ -82,18 +73,6 @@ window.CTA = window.CTA || {};
     },
     clearGame: function () {
       remove(KEY_GAME);
-    },
-    loadScore: loadScore,
-    /** delta +1 contabiliza, −1 desconta (desfazer depois do fim da partida). */
-    addScore: function (kind, delta) {
-      var s = loadScore();
-      var k = kind === 'win' ? 'wins' : kind === 'loss' ? 'losses' : 'draws';
-      s[k] = Math.max(0, s[k] + (delta < 0 ? -1 : 1));
-      write(KEY_SCORE, s);
-      return s;
-    },
-    clearScore: function () {
-      remove(KEY_SCORE);
     },
 
     aiHistory: function () {
