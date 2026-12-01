@@ -70,6 +70,7 @@ chess-troll-ai/
 │       └── stockfish.js       # build asm.js (fallback automático)
 ├── tools/chess-entry.js   # entrada usada para gerar lib/chess.umd.js
 ├── server.py              # servidor estático com CORS
+├── tools/stamp_assets.py  # carimba ?v= nos assets antes de cada deploy (cache do Pages)
 └── README.md
 ```
 
@@ -124,6 +125,10 @@ A IA recebe FEN, PGN, avaliação do Stockfish, as linhas calculadas, as três r
 - Nos modos troll (Isca, Imitador) o site aceita perder um pouco de avaliação de propósito, mas nunca mais que os limites descritos acima; se o limite estourar, a carta mostra que a "trollada" não está disponível e cai para o lance mais seguro.
 - No modo **Amador** isso é intenção: as cartas de 600 e 750 podem sugerir lance inferior ao melhor do motor (dentro da tolerância do nível) para imitar como aquela pessoa jogaria. O cartão sempre diz quanto o lance custa — se quiser o lance certo, use **Vitória → Melhor lance**. Os "600/750/900" são uma calibragem de estilo, não um rating medido.
 - Peças em SVG embutidas: o visual é o mesmo em qualquer aparelho, sem depender de fontes.
+
+## Publicar (GitHub Pages)
+
+Cada `git push` em `main` reconstrói o site em ~30 s. **Antes de cada commit que mude `js/` ou `css/`, rode `python3 tools/stamp_assets.py`**: ele carimba `?v=AAAAMMDD-HHMM` nos assets locais do `index.html`. O Pages manda `Cache-Control: max-age=600` para tudo — sem a versão na URL, o celular pode carregar o HTML novo com o JS antigo do cache (um chip novo aparece mas não reage ao toque).
 
 ## Reconstruir os assets (opcional)
 
