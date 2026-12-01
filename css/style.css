@@ -220,6 +220,7 @@ textarea:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34, 211, 
 .mode-chip.selected[data-mode="beauty"] { border-color: #f5d0fe; background: rgba(245, 208, 254, 0.14); color: var(--text); }
 .mode-chip.selected[data-mode="sacrifice"] { border-color: #f43f5e; background: rgba(244, 63, 94, 0.14); color: var(--text); }
 .mode-chip.selected[data-mode="minimal"] { border-color: #5eead4; background: rgba(94, 234, 212, 0.13); color: var(--text); }
+.mode-chip.selected[data-mode="amateur"] { border-color: #fb923c; background: rgba(251, 146, 60, 0.15); color: var(--text); }
 .rec-card[data-kind="motif"] { border-left-color: #f5d0fe; }
 .rec-card[data-kind="combo"] { border-left-color: #fde68a; }
 .rec-card[data-kind="quiet"] { border-left-color: #a5b4fc; }
@@ -235,6 +236,10 @@ textarea:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34, 211, 
 .rec-card[data-kind="sacWin"] .rec-kind, .rec-card[data-kind="sacMate"] .rec-kind, .rec-card[data-kind="tal"] .rec-kind { color: #fb7185; }
 .rec-card[data-kind="trade"] .rec-kind, .rec-card[data-kind="lean"] .rec-kind { color: #5eead4; }
 .rec-card[data-kind="convert"] .rec-kind { color: #c4b5fd; }
+.rec-card[data-kind="am600"] { border-left-color: #f97316; }
+.rec-card[data-kind="am750"] { border-left-color: #fbbf24; }
+.rec-card[data-kind="am900"] { border-left-color: #eab308; }
+.rec-card[data-kind="am600"] .rec-kind, .rec-card[data-kind="am750"] .rec-kind, .rec-card[data-kind="am900"] .rec-kind { color: #fdba74; }
 .rec-card[data-kind="shield"] { border-left-color: #38bdf8; }
 .rec-card[data-kind="lock"] { border-left-color: #818cf8; }
 .rec-card[data-kind="draw"] { border-left-color: #94a3b8; }

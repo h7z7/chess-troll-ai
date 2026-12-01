@@ -36,10 +36,11 @@ window.CTA = window.CTA || {};
     mimic: [['mirror', 'mirrorScore'], ['style', 'styleScore'], ['mimic', 'tasteScore']],
     beauty: [['motif', 'motifScore'], ['combo', 'comboScore'], ['quiet', 'quietScore']],
     sacrifice: [['sacWin', 'sacWinScore'], ['sacMate', 'sacMateScore'], ['tal', 'talScore']],
-    minimal: [['trade', 'tradeScore'], ['lean', 'leanScore'], ['convert', 'convertScore']]
+    minimal: [['trade', 'tradeScore'], ['lean', 'leanScore'], ['convert', 'convertScore']],
+    amateur: [['am600', 'am600Score'], ['am750', 'am750Score'], ['am900', 'am900Score']]
   };
   var SPECIAL_KINDS = ['shield', 'lock', 'draw', 'mate', 'storm', 'kill', 'poison', 'fork', 'bluff', 'mirror', 'style', 'mimic',
-    'motif', 'combo', 'quiet', 'sacWin', 'sacMate', 'tal', 'trade', 'lean', 'convert'];
+    'motif', 'combo', 'quiet', 'sacWin', 'sacMate', 'tal', 'trade', 'lean', 'convert', 'am600', 'am750', 'am900'];
   var MODE_KINDS = {};
   Object.keys(MODE_PAIRS).forEach(function (m) {
     MODE_KINDS[m] = MODE_PAIRS[m].map(function (p) { return p[0]; });
@@ -670,6 +671,26 @@ window.CTA = window.CTA || {};
       if (c.passedPush > 0) out.push('Peão passado avança — cada casa vale mais');
       if (c.mateForUs === null && !c.cornerPush && !c.edgePush && !c.kingApproach && !c.passedPush) out.push('Conversão: mantém a vantagem sem complicar');
       out.push('Avaliação depois do lance: ' + c.evalUserText);
+    } else if (kind === 'am600' || kind === 'am750' || kind === 'am900') {
+      var lvl = kind === 'am600' ? '600' : kind === 'am750' ? '750' : '900';
+      var attr = [];
+      if (c.isCapture) attr.push('Captura ' + PIECE_NAMES[c.captured] + ' em ' + c.to);
+      if (c.isCheck) attr.push('dá xeque');
+      if (c.forkHits >= 2) attr.push('ataca duas peças de uma vez');
+      else if (c.oppHanging === 1) attr.push('deixa uma peça dele atacada e sem defesa');
+      else if (c.oppHanging > 1) attr.push('deixa ' + c.oppHanging + ' peças dele atacadas e sem defesa');
+      if (c.isCastle) attr.push('faz o roque');
+      else if (c.develops) attr.push('desenvolve ' + PIECE_NAMES[c.piece]);
+      out.push(attr.length
+        ? attr.join(', ') + ' — é o que chama a atenção de quem tem ' + lvl
+        : 'Lance simples, sem tática — o tipo de lance que sai natural para quem tem ' + lvl);
+      var cost;
+      if (c.dropCp >= 80) cost = 'Custa ~' + (c.dropCp / 100).toFixed(1) + (c.dropCp >= 150 ? ' peões' : ' peão') + ' na conta do motor — quem tem ' + lvl + ' normalmente não vê isso';
+      else if (c.dropCp >= 30) cost = 'Um pouco inferior ao melhor lance do motor (' + (c.dropCp / 100).toFixed(1) + ' peão) — normal para ' + lvl;
+      else cost = 'Coincide com o que o motor aprova';
+      if (c.hangAfter === 1) cost += '; uma peça sua fica atacada e sem defesa depois do lance';
+      else if (c.hangAfter > 1) cost += '; ' + c.hangAfter + ' peças suas ficam atacadas e sem defesa depois do lance';
+      out.push(cost, 'Avaliação depois do lance: ' + c.evalUserText);
     }
     return out.slice(0, 3);
   }
@@ -786,8 +807,8 @@ window.CTA = window.CTA || {};
           }
         }
       }
-      // Modo Enxuto: a maior captura disponível entra como candidato.
-      if (mode === 'minimal') {
+      // Modo Enxuto (e o 600 do modo Amador, que é guloso): a maior captura disponível entra como candidato.
+      if (mode === 'minimal' || mode === 'amateur') {
         var bc = biggestCapture(chess);
         if (bc) {
           var bcUci = bc.from + bc.to + (bc.promotion || '');
@@ -848,7 +869,7 @@ window.CTA = window.CTA || {};
               shieldScore: 0, lockScore: 0, holdScore: 0, lightningMate: 0, stormScore: 0, killScore: 0,
               poisonScore: 0, forkScore: 0, bluffScore: 0, mirrorScore: 0, styleScore: 0, tasteScore: 0,
               motifScore: 0, comboScore: 0, quietScore: 0, sacWinScore: 0, sacMateScore: 0, talScore: 0,
-              tradeScore: 0, leanScore: 0, convertScore: 0,
+              tradeScore: 0, leanScore: 0, convertScore: 0, am600Score: 0, am750Score: 0, am900Score: 0,
               replies: [], lineText: mv.san + (weMated ? '#' : '')
             });
             if (weMated) {
@@ -856,7 +877,7 @@ window.CTA = window.CTA || {};
               var top = candidates[candidates.length - 1];
               ['shieldScore', 'lockScore', 'holdScore', 'lightningMate', 'stormScore', 'killScore', 'poisonScore', 'forkScore', 'bluffScore',
                 'mirrorScore', 'styleScore', 'tasteScore', 'motifScore', 'comboScore', 'quietScore', 'sacWinScore', 'sacMateScore', 'talScore',
-                'tradeScore', 'leanScore', 'convertScore'].forEach(function (k) { top[k] = 1000000; });
+                'tradeScore', 'leanScore', 'convertScore', 'am600Score', 'am750Score', 'am900Score'].forEach(function (k) { top[k] = 1000000; });
             }
             return;
           }
@@ -1061,6 +1082,32 @@ window.CTA = window.CTA || {};
             var convertScore = (mateForUs !== null ? 100000 - mateForUs * 2000 : 0) + edgePush + cornerPush + kingApproach +
               passedPush + evalCpUser * 0.5 + (evalCpUser < -50 ? -5000 : 0);
 
+            // ---- Modo Amador: o lance que uma pessoa de ~600/750/900 Elo faria ----
+            // Quanto mais fraco o nível, mais pesam captura, xeque e "ataque" e menos pesa a
+            // avaliação do motor (a pessoa não calcula até o fim). Nunca recomenda lance que
+            // perca mais do que a tolerância do nível nem que entre em mate contra você.
+            var capValAm = mv.captured ? VAL[mv.captured] : 0;
+            var amAttack = forkHits >= 2 ? 2 : (enemyKingZone > 0 ? 1 : 0); // garfo vale mais que "olhar o rei"
+            var amKingEarly = (mv.piece === 'k' && !isCastle && moveNumber <= 20) ? 1 : 0;
+            // Nota = −(quanto perde para o melhor lance) × w + atrações do nível. cap/chk/atk ÷ w ≈
+            // quantos cp abaixo do melhor lance o nível ainda aceita por causa da atração
+            // (600: ~2,5 peões · 750: ~0,8 · 900: ~0,2); tol é o teto duro.
+            var AM = {
+              600: { w: 0.50, cap: 120, capV: 10, chk: 100, dev: 15, castle: 20, atk: 40, oppHang: 20, hang: 10, movedHang: 20, king: 10, tol: 300 },
+              750: { w: 0.60, cap: 50, capV: 4, chk: 40, dev: 25, castle: 35, atk: 15, oppHang: 20, hang: 60, movedHang: 60, king: 30, tol: 150 },
+              900: { w: 0.80, cap: 18, capV: 2, chk: 16, dev: 20, castle: 30, atk: 6, oppHang: 15, hang: 150, movedHang: 120, king: 40, tol: 80 }
+            };
+            var amScoreOf = function (p) {
+              return (mateForUs !== null ? 100000 - mateForUs * 1000 : 0) +
+                ((dropCp > p.tol || mateAgainstUs !== null) ? -5000 : 0) -
+                dropCp * p.w +
+                (mv.captured ? p.cap + capValAm * p.capV : 0) +
+                (isCheck ? p.chk : 0) + (develops ? p.dev : 0) + (isCastle ? p.castle : 0) +
+                amAttack * p.atk + (oppHanging > 0 ? p.oppHang : 0) -
+                hangAfter * p.hang - (movedHanging ? p.movedHang : 0) - (amKingEarly ? p.king : 0);
+            };
+            var am600Score = amScoreOf(AM[600]), am750Score = amScoreOf(AM[750]), am900Score = amScoreOf(AM[900]);
+
             var replies = rlines.slice(0, 3).map(function (l) {
               return {
                 san: sanFromUci(afterFen, l.pv[0]),
@@ -1097,6 +1144,7 @@ window.CTA = window.CTA || {};
               piecesAfter: piecesAfter, kingAct: kingAct, edgePush: edgePush, cornerPush: cornerPush, kingApproach: kingApproach, passedPush: passedPush,
               motifScore: motifScore, comboScore: comboScore, quietScore: quietScore, sacWinScore: sacWinScore, sacMateScore: sacMateScore, talScore: talScore,
               tradeScore: tradeScore, leanScore: leanScore, convertScore: convertScore,
+              am600Score: am600Score, am750Score: am750Score, am900Score: am900Score,
               replies: replies,
               lineText: pvSan(fen, [line.uci].concat(best ? best.pv.slice(0, 5) : []), 6).join(' ')
             });
@@ -1117,10 +1165,22 @@ window.CTA = window.CTA || {};
           var sorted = candidates.slice().sort(function (a, b) {
             return (b[key] - a[key]) || (b.evalCpUser - a.evalCpUser);
           });
-          var pick = sorted.filter(function (c) { return !used.has(c); })[0] || sorted[0];
+          // No modo Amador cada cartão mostra o lance verdadeiro daquele nível (pode coincidir).
+          var pick = mode === 'amateur' ? sorted[0] : (sorted.filter(function (c) { return !used.has(c); })[0] || sorted[0]);
           recs[kind] = pick;
           used.add(pick);
         });
+        var amNote = {};
+        if (mode === 'amateur') {
+          var lvName = { am600: '600', am750: '750', am900: '900' };
+          pairs.forEach(function (pair) {
+            var mine = recs[pair[0]];
+            if (!mine) return;
+            var same = pairs.filter(function (q) { return recs[q[0]] && recs[q[0]].uci === mine.uci; }).map(function (q) { return lvName[q[0]]; });
+            if (same.length === 3) amNote[pair[0]] = 'Nesta posição, 600, 750 e 900 jogariam o mesmo lance';
+            else if (same.length === 2) amNote[pair[0]] = 'Aqui o ' + same.join(' e o ') + ' jogariam o mesmo lance';
+          });
+        }
 
         // Trocas disponíveis (avaliadas pelo motor quando não estão entre os candidatos).
         var byUci = {};
@@ -1215,6 +1275,7 @@ window.CTA = window.CTA || {};
             copy.why = whyFor(kind, c, { th: th, opp: oppProfile, mirrorSan: mirrorLegal ? sanFromUci(fen, mirrorUci) : null, hasCapture: chess.moves().some(function (m) { return !!m.captured; }) });
             // Mate dado: os cards dos modos especiais avisam em vez de dizer "não disponível".
             if (c.mateForUs === 0 && SPECIAL_KINDS.indexOf(kind) >= 0) copy.why = ['Xeque-mate — a partida acaba aqui, a seu favor'].concat(copy.why.slice(0, 2));
+            if (amNote[kind]) copy.why.push(amNote[kind]);
             return copy;
           }
         });

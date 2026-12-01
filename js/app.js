@@ -20,7 +20,8 @@ window.CTA = window.CTA || {};
     mirror: 'Espelho', style: 'Estilo dele', mimic: 'Mesmo gosto',
     motif: 'Lance com nome', combo: 'Jogada de efeito', quiet: 'Lance silencioso',
     sacWin: 'Sacrifício ganhador', sacMate: 'Sacrifício de mate', tal: 'Estilo Tal',
-    trade: 'Troca geral', lean: 'Final enxuto', convert: 'Conversão mínima'
+    trade: 'Troca geral', lean: 'Final enxuto', convert: 'Conversão mínima',
+    am600: 'Lance de 600', am750: 'Lance de 750', am900: 'Lance de 900'
   };
   var KIND_SHORT = {
     defensive: 'Defensiva', longest: 'Longa', natural: 'Natural',
@@ -31,12 +32,13 @@ window.CTA = window.CTA || {};
     mirror: 'Espelho', style: 'Estilo', mimic: 'Gosto',
     motif: 'Nome', combo: 'Efeito', quiet: 'Silencioso',
     sacWin: 'Sac.', sacMate: 'Sac. mate', tal: 'Tal',
-    trade: 'Troca', lean: 'Enxuto', convert: 'Conversão'
+    trade: 'Troca', lean: 'Enxuto', convert: 'Conversão',
+    am600: '600', am750: '750', am900: '900'
   };
   var MODE_NAME = {
     survival: 'Sobrevivência', win: 'Vitória', fortress: 'Fortaleza',
     lightning: 'Mate Relâmpago', bait: 'Isca', mimic: 'Imitador',
-    beauty: 'Bonito', sacrifice: 'Sacrifício', minimal: 'Enxuto'
+    beauty: 'Bonito', sacrifice: 'Sacrifício', minimal: 'Enxuto', amateur: 'Amador'
   };
 
   var state = {

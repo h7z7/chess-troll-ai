@@ -44,7 +44,8 @@ window.CTA = window.CTA || {};
     mimic: 'MODO IMITADOR — trollagem estilística: jogar no mesmo estilo do adversário (espelhar os lances dele, usar a peça favorita dele, atacar na ala preferida dele), mantendo a posição jogável.',
     beauty: 'MODO BONITO — jogar bonito e vencer: priorizar lances táticos "com nome" (garfo, cravada, espeto, ataque/xeque descoberto, raio-X, enfiadinha), jogadas de efeito e lances silenciosos que criam ameaças — mas somente quando o motor confirma que o lance é bom. Beleza nunca à custa da corretude.',
     sacrifice: 'MODO SACRIFÍCIO — sacrificar peças de propósito (oferecer peça, troca desfavorável) SOMENTE quando o motor confirma que o sacrifício é ganhador (avaliação mantida ou mate forçado). Se o sacrifício disponível perde, diga claramente para não fazê-lo e aponte a alternativa.',
-    minimal: 'MODO ENXUTO — vencer com poucas peças: trocar o máximo possível (sobretudo peças pesadas), caminhar para um final enxuto e converter com técnica (rei ativo, peões passados, encurralar o rei adversário).'
+    minimal: 'MODO ENXUTO — vencer com poucas peças: trocar o máximo possível (sobretudo peças pesadas), caminhar para um final enxuto e converter com técnica (rei ativo, peões passados, encurralar o rei adversário).',
+    amateur: 'MODO AMADOR (600–900 Elo) — jogar como uma pessoa desse nível jogaria, não como um motor: os três cartões mostram o lance típico de um 600, de um 750 e de um 900 (capturas, xeques, desenvolvimento e roque pesam mais; a avaliação profunda pesa menos quanto mais fraco o nível). O resultado fica aberto — dá para ganhar ou perder. Explique os lances em português simples, dizendo o que cada nível veria e deixaria de ver, sem sugerir lances fora das linhas do motor.'
   };
   var MODE_TITLES = {
     survival: 'sobrevivência (prolongar a partida)',
@@ -55,7 +56,8 @@ window.CTA = window.CTA || {};
     mimic: 'imitador (jogar no estilo do adversário)',
     beauty: 'bonito (lances táticos com nome e jogadas de efeito, sem perder)',
     sacrifice: 'sacrifício (entregar material só quando o motor confirma que ganha)',
-    minimal: 'enxuto (trocar tudo e vencer com poucas peças)'
+    minimal: 'enxuto (trocar tudo e vencer com poucas peças)',
+    amateur: 'amador (jogar como uma pessoa de 600 a 900 Elo)'
   };
 
   function systemPromptFor(mode) {

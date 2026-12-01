@@ -16,7 +16,8 @@ window.CTA = window.CTA || {};
     mirror: '#f472b6', style: '#c084fc', mimic: '#fda4af',
     motif: '#f5d0fe', combo: '#fde68a', quiet: '#a5b4fc',
     sacWin: '#f43f5e', sacMate: '#ef4444', tal: '#fb7185',
-    trade: '#5eead4', lean: '#a7f3d0', convert: '#c4b5fd'
+    trade: '#5eead4', lean: '#a7f3d0', convert: '#c4b5fd',
+    am600: '#f97316', am750: '#fbbf24', am900: '#eab308'
   };
 
   function escapeHtml(s) {

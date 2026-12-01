@@ -15,7 +15,7 @@ window.CTA = window.CTA || {};
     movetime: 900,      // ms por posição na análise principal
     candidates: 6,      // quantos lances candidatos o modo sobrevivência avalia
     userColor: 'w',
-    mode: 'survival',   // 'survival' | 'win' | 'fortress' | 'lightning' | 'bait' | 'mimic' (ver js/survival.js MODE_PAIRS)
+    mode: 'survival',   // 'survival' | 'win' | 'fortress' | 'lightning' | 'bait' | 'mimic' | 'beauty' | 'sacrifice' | 'minimal' | 'amateur' (ver js/survival.js MODE_PAIRS)
     ai: {
       preset: 'openai',
       url: 'https://api.openai.com/v1/chat/completions',
