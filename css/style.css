@@ -217,6 +217,24 @@ textarea:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34, 211, 
 .mode-chip.selected[data-mode="lightning"] { border-color: var(--red); background: rgba(248, 113, 113, 0.14); color: var(--text); }
 .mode-chip.selected[data-mode="bait"] { border-color: #a3e635; background: rgba(163, 230, 53, 0.13); color: var(--text); }
 .mode-chip.selected[data-mode="mimic"] { border-color: #f472b6; background: rgba(244, 114, 182, 0.14); color: var(--text); }
+.mode-chip.selected[data-mode="beauty"] { border-color: #f5d0fe; background: rgba(245, 208, 254, 0.14); color: var(--text); }
+.mode-chip.selected[data-mode="sacrifice"] { border-color: #f43f5e; background: rgba(244, 63, 94, 0.14); color: var(--text); }
+.mode-chip.selected[data-mode="minimal"] { border-color: #5eead4; background: rgba(94, 234, 212, 0.13); color: var(--text); }
+.rec-card[data-kind="motif"] { border-left-color: #f5d0fe; }
+.rec-card[data-kind="combo"] { border-left-color: #fde68a; }
+.rec-card[data-kind="quiet"] { border-left-color: #a5b4fc; }
+.rec-card[data-kind="sacWin"] { border-left-color: #f43f5e; }
+.rec-card[data-kind="sacMate"] { border-left-color: #ef4444; }
+.rec-card[data-kind="tal"] { border-left-color: #fb7185; }
+.rec-card[data-kind="trade"] { border-left-color: #5eead4; }
+.rec-card[data-kind="lean"] { border-left-color: #a7f3d0; }
+.rec-card[data-kind="convert"] { border-left-color: #c4b5fd; }
+.rec-card[data-kind="motif"] .rec-kind { color: #f5d0fe; }
+.rec-card[data-kind="combo"] .rec-kind { color: #fde68a; }
+.rec-card[data-kind="quiet"] .rec-kind { color: #a5b4fc; }
+.rec-card[data-kind="sacWin"] .rec-kind, .rec-card[data-kind="sacMate"] .rec-kind, .rec-card[data-kind="tal"] .rec-kind { color: #fb7185; }
+.rec-card[data-kind="trade"] .rec-kind, .rec-card[data-kind="lean"] .rec-kind { color: #5eead4; }
+.rec-card[data-kind="convert"] .rec-kind { color: #c4b5fd; }
 .rec-card[data-kind="shield"] { border-left-color: #38bdf8; }
 .rec-card[data-kind="lock"] { border-left-color: #818cf8; }
 .rec-card[data-kind="draw"] { border-left-color: #94a3b8; }

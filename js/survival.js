@@ -33,8 +33,13 @@ window.CTA = window.CTA || {};
     fortress: [['shield', 'shieldScore'], ['lock', 'lockScore'], ['draw', 'holdScore']],
     lightning: [['mate', 'lightningMate'], ['storm', 'stormScore'], ['kill', 'killScore']],
     bait: [['poison', 'poisonScore'], ['fork', 'forkScore'], ['bluff', 'bluffScore']],
-    mimic: [['mirror', 'mirrorScore'], ['style', 'styleScore'], ['mimic', 'tasteScore']]
+    mimic: [['mirror', 'mirrorScore'], ['style', 'styleScore'], ['mimic', 'tasteScore']],
+    beauty: [['motif', 'motifScore'], ['combo', 'comboScore'], ['quiet', 'quietScore']],
+    sacrifice: [['sacWin', 'sacWinScore'], ['sacMate', 'sacMateScore'], ['tal', 'talScore']],
+    minimal: [['trade', 'tradeScore'], ['lean', 'leanScore'], ['convert', 'convertScore']]
   };
+  var SPECIAL_KINDS = ['shield', 'lock', 'draw', 'mate', 'storm', 'kill', 'poison', 'fork', 'bluff', 'mirror', 'style', 'mimic',
+    'motif', 'combo', 'quiet', 'sacWin', 'sacMate', 'tal', 'trade', 'lean', 'convert'];
   var MODE_KINDS = {};
   Object.keys(MODE_PAIRS).forEach(function (m) {
     MODE_KINDS[m] = MODE_PAIRS[m].map(function (p) { return p[0]; });
@@ -227,6 +232,198 @@ window.CTA = window.CTA || {};
     return { hits: hits, squares: squares, king: king };
   }
 
+  /* ---------------- motivos táticos "com nome" (modo Bonito) ---------------- */
+
+  /** Direção normalizada de a para b se estiverem na mesma linha/coluna/diagonal; senão null. */
+  function lineDir(a, b) {
+    var df = FILES.indexOf(b[0]) - FILES.indexOf(a[0]), dr = parseInt(b[1], 10) - parseInt(a[1], 10);
+    if (df !== 0 && dr !== 0 && Math.abs(df) !== Math.abs(dr)) return null;
+    var n = Math.max(Math.abs(df), Math.abs(dr));
+    return [Math.round(df / n), Math.round(dr / n)];
+  }
+
+  /** Peças encontradas ao longo de um raio a partir de sq (no máximo 2). */
+  function rayPieces(chess, sq, dir) {
+    var out = [];
+    var f = FILES.indexOf(sq[0]) + dir[0], r = parseInt(sq[1], 10) + dir[1];
+    while (f >= 0 && f <= 7 && r >= 1 && r <= 8 && out.length < 2) {
+      var c = chess.get(FILES[f] + r);
+      if (c) out.push({ square: FILES[f] + r, type: c.type, color: c.color });
+      f += dir[0]; r += dir[1];
+    }
+    return out;
+  }
+
+  /**
+   * Cravadas, espetos e raios-X das nossas peças deslizantes na posição.
+   * @returns {{pins:string[], relPins:string[], skewers:string[], xrays:string[]}}
+   */
+  function sliderMotifs(chess, color) {
+    var opp = opposite(color);
+    var res = { pins: [], relPins: [], skewers: [], xrays: [] };
+    var DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]], ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    var b = chess.board();
+    for (var r = 0; r < 8; r++) {
+      for (var f = 0; f < 8; f++) {
+        var c = b[r][f];
+        if (!c || c.color !== color || (c.type !== 'b' && c.type !== 'r' && c.type !== 'q')) continue;
+        var dirs = c.type === 'b' ? DIAG : c.type === 'r' ? ORTH : DIAG.concat(ORTH);
+        dirs.forEach(function (d) {
+          var found = rayPieces(chess, c.square, d);
+          if (found.length < 2 || found[0].color !== opp || found[1].color !== opp) return;
+          var front = found[0], back = found[1];
+          if (back.type === 'k') res.pins.push(front.square);
+          else if (back.type === 'q') res.relPins.push(front.square);
+          // Espeto: rei na frente (obrigado a sair) ou peça mais valiosa na frente de peça ≥ torre.
+          if (front.type === 'k' || (front.type !== 'p' && back.type !== 'p' && back.type !== 'k' && VAL[front.type] > VAL[back.type])) res.skewers.push(front.square + '>' + back.square);
+          if ((front.type === 'r' || front.type === 'q') && (back.type === 'r' || back.type === 'q')) res.xrays.push(front.square);
+        });
+      }
+    }
+    return res;
+  }
+
+  /** Casas inimigas atacadas por `color` (qualquer peça). */
+  function attackedEnemySquares(chess, color) {
+    if (typeof chess.isAttacked !== 'function') return [];
+    var opp = opposite(color), out = [], b = chess.board();
+    for (var r = 0; r < 8; r++) for (var f = 0; f < 8; f++) {
+      var c = b[r][f];
+      if (c && c.color === opp && chess.isAttacked(c.square, color)) out.push(c.square);
+    }
+    return out;
+  }
+
+  function kingSquare(chess, color) {
+    var b = chess.board();
+    for (var r = 0; r < 8; r++) for (var f = 0; f < 8; f++) {
+      var c = b[r][f];
+      if (c && c.type === 'k' && c.color === color) return c.square;
+    }
+    return null;
+  }
+
+  /** Quantas das 8 casas ao redor do rei estão ocupadas por peças próprias dele ou fora do tabuleiro. */
+  function kingSurrounded(chess, sq) {
+    if (!sq) return 0;
+    var fi = FILES.indexOf(sq[0]), ri = parseInt(sq[1], 10), n = 0;
+    for (var df = -1; df <= 1; df++) for (var dr = -1; dr <= 1; dr++) {
+      if (!df && !dr) continue;
+      var nf = fi + df, nr = ri + dr;
+      if (nf < 0 || nf > 7 || nr < 1 || nr > 8) { n++; continue; }
+      var c = chess.get(FILES[nf] + nr);
+      if (c && c.color === chess.get(sq).color) n++;
+    }
+    return n;
+  }
+
+  /** Peças (sem peões nem reis) das duas cores. */
+  function countPieces(chess) {
+    var n = 0, b = chess.board();
+    for (var r = 0; r < 8; r++) for (var f = 0; f < 8; f++) {
+      var c = b[r][f];
+      if (c && c.type !== 'p' && c.type !== 'k') n++;
+    }
+    return n;
+  }
+
+  function distCenter(sq) {
+    var f = FILES.indexOf(sq[0]), r = parseInt(sq[1], 10) - 1;
+    return Math.max(Math.abs(f - 3.5), Math.abs(r - 3.5));
+  }
+
+  function distToEdge(sq) {
+    var f = FILES.indexOf(sq[0]), r = parseInt(sq[1], 10) - 1;
+    return Math.min(f, 7 - f, r, 7 - r);
+  }
+
+  function chebyshev(a, b) {
+    return Math.max(Math.abs(FILES.indexOf(a[0]) - FILES.indexOf(b[0])), Math.abs(parseInt(a[1], 10) - parseInt(b[1], 10)));
+  }
+
+  function isCorner(sq) {
+    if (!sq) return false;
+    var f = FILES.indexOf(sq[0]), r = parseInt(sq[1], 10);
+    return (f === 0 || f === 7) && (r === 1 || r === 8);
+  }
+
+  /**
+   * Motivos táticos que o lance cria (comparando antes/depois).
+   * @returns {{names:string[], score:number, forkHeavy:boolean, smothered:boolean, discoveredCheck:boolean,
+   *            discoveredAttacks:number, newPins:number, newRelPins:number, newSkewers:number, newXrays:number,
+   *            threatsCreated:number}}
+   */
+  function motifInfo(before, after, mv, isCheck, fork, forkHits, forkNames) {
+    var color = mv.color, opp = opposite(color);
+    var motifsBefore = sliderMotifs(before, color), motifsAfter = sliderMotifs(after, color);
+    function newCount(list, prev) { return list.filter(function (x) { return prev.indexOf(x) < 0; }).length; }
+    var newPins = newCount(motifsAfter.pins, motifsBefore.pins);
+    var newRelPins = newCount(motifsAfter.relPins, motifsBefore.relPins);
+    var newSkewers = newCount(motifsAfter.skewers, motifsBefore.skewers);
+    var newXrays = newCount(motifsAfter.xrays, motifsBefore.xrays);
+    var enemyKingAfter = kingSquare(after, opp);
+    var attackedBefore = attackedEnemySquares(before, color), attackedAfter = attackedEnemySquares(after, color);
+    var movedAttacks = fork.squares.slice();
+    if (fork.king && enemyKingAfter) movedAttacks.push(enemyKingAfter);
+    var discovered = attackedAfter.filter(function (sq) { return attackedBefore.indexOf(sq) < 0 && movedAttacks.indexOf(sq) < 0; });
+    var discoveredCheck = isCheck && !fork.king;
+    var discoveredAttacks = discovered.filter(function (sq) { return sq !== enemyKingAfter; }).length;
+    var forkHeavy = forkHits >= 2 && (fork.king || fork.hits.some(function (t) { return t !== 'p'; }));
+    var smothered = fork.king && (mv.promotion || mv.piece) === 'n' && kingSurrounded(after, enemyKingAfter) >= 5;
+    var names = [];
+    if (forkHeavy) names.push('Garfo (fork)');
+    if (smothered) names.push('Enfiadinha (smothered mate)');
+    if (discoveredCheck) names.push('Xeque descoberto');
+    else if (discoveredAttacks) names.push('Ataque descoberto');
+    if (newPins) names.push('Cravada (pin)');
+    if (newRelPins) names.push('Cravada relativa');
+    if (newSkewers) names.push('Espeto (skewer)');
+    if (newXrays) names.push('Raio-X');
+    var score = (forkHeavy ? 100 : 0) + (smothered ? 150 : 0) + (discoveredCheck ? 120 : 0) +
+      discoveredAttacks * 80 + newPins * 90 + newRelPins * 55 + newSkewers * 70 + newXrays * 40;
+    var threatsCreated = attackedAfter.filter(function (sq) { return attackedBefore.indexOf(sq) < 0; }).length;
+    return { names: names, score: score, forkHeavy: forkHeavy, smothered: smothered, discoveredCheck: discoveredCheck,
+      discoveredAttacks: discoveredAttacks, newPins: newPins, newRelPins: newRelPins, newSkewers: newSkewers,
+      newXrays: newXrays, threatsCreated: threatsCreated, forkNames: forkNames || [] };
+  }
+
+  /** Lance legal (de `chess`) que cria mais motivos táticos; null se nenhum cria nada. */
+  function bestMotifMove(chess) {
+    var best = null, bestScore = 0;
+    chess.moves({ verbose: true }).forEach(function (m) {
+      var clone = newChess(chess.fen());
+      try { clone.move({ from: m.from, to: m.to, promotion: m.promotion }); } catch (e) { return; }
+      if (gameStatus(clone).over) return;
+      var fork = movedPieceAttacks(clone, m.to, m.promotion || m.piece, m.color);
+      var isCheck = m.san.indexOf('+') >= 0 || m.san.indexOf('#') >= 0;
+      var info = motifInfo(chess, clone, m, isCheck, fork, fork.hits.length + (fork.king ? 1 : 0), []);
+      if (info.score > bestScore) { bestScore = info.score; best = m; }
+    });
+    return best;
+  }
+
+  /** Maior captura disponível (por valor da peça capturada), como lance verbose. */
+  function biggestCapture(chess) {
+    var caps = chess.moves({ verbose: true }).filter(function (m) { return !!m.captured; });
+    caps.sort(function (a, b) { return VAL[b.captured] - VAL[a.captured]; });
+    return caps[0] || null;
+  }
+
+  /** Peão passado: nenhum peão inimigo nas colunas vizinhas, à frente. */
+  function isPassedPawn(chess, sq, color) {
+    var fi = FILES.indexOf(sq[0]), ri = parseInt(sq[1], 10);
+    var dr = color === 'w' ? 1 : -1;
+    for (var df = -1; df <= 1; df++) {
+      var nf = fi + df;
+      if (nf < 0 || nf > 7) continue;
+      for (var r = ri + dr; r >= 1 && r <= 8; r += dr) {
+        var c = chess.get(FILES[nf] + r);
+        if (c && c.type === 'p' && c.color !== color) return false;
+      }
+    }
+    return true;
+  }
+
   /** Estimativa grosseira de lances (movimentos completos) até o fim da partida. */
   function estimateRemaining(chess, evalCpUser) {
     var board = chess.board(), mat = 0, pawns = 0;
@@ -405,6 +602,74 @@ window.CTA = window.CTA || {};
       if (op.count && op.captureRate > 0.25) out.push('Ele captura em ' + Math.round(op.captureRate * 100) + '% dos lances');
       else if (op.count) out.push('Ele raramente captura (' + Math.round(op.captureRate * 100) + '% dos lances)');
       out.push('Avaliação depois do lance: ' + c.evalUserText);
+    } else if (kind === 'motif') {
+      if (c.motifNames.length === 1 && c.motifNames[0] === 'Mate') out.push('Xeque-mate — o lance mais bonito de todos');
+      else if (c.motifNames.length) {
+        out.push('Lance com nome: ' + c.motifNames.join(' + '));
+        if (c.motifNames.length > 1) out.push('Dupla tática — dois motivos no mesmo lance');
+        else if (c.forkHeavy && c.forkNames.length) out.push('A peça movida ataca ' + c.forkHits + ' alvos (' + c.forkNames.join(', ') + ')');
+      } else out.push('Nenhum lance "com nome" disponível agora — segue a avaliação');
+      if (c.evalCpUser < 0) out.push('Atenção: custa ' + (c.evalCpUser / 100).toFixed(2) + ' — só vale se a tática realmente funcionar');
+      else out.push('Bonito e bom: ' + c.evalUserText + ' depois da melhor resposta');
+    } else if (kind === 'combo') {
+      if (c.mateForUs !== null) out.push(c.mateForUs === 0 ? 'Xeque-mate!' : 'Mate forçado em ' + c.mateForUs + ' lances');
+      if (c.isCheck) out.push('Xeque');
+      if (c.captured) out.push('Captura ' + PIECE_NAMES[c.captured]);
+      if (c.oppHanging > 0) out.push('Deixa ' + c.oppHanging + ' peça(s) dele pendurada(s)');
+      if (c.motifNames.length) out.push('Motivo tático: ' + c.motifNames.join(', '));
+      if (!c.isCheck && !c.captured && c.oppHanging === 0 && !c.motifNames.length) out.push('Sem jogada de efeito entre as opções restantes — melhor lance normal');
+      out.push('Avaliação depois do lance: ' + c.evalUserText);
+    } else if (kind === 'quiet') {
+      if (!c.isCheck && !c.captured) out.push('Lance silencioso: sem xeque nem captura');
+      if (c.threatsCreated > 0) out.push('Cria ' + c.threatsCreated + ' ameaça(s) nova(s) — ele precisa reagir');
+      if (c.oppHanging > 0) out.push(c.oppHanging + ' peça(s) dele pendurada(s) depois do lance');
+      if (c.mateForUs !== null) out.push('Ameaça mate em ' + c.mateForUs + ' lances');
+      out.push('Avaliação depois do lance: ' + c.evalUserText);
+    } else if (kind === 'sacWin') {
+      if (c.isSac && c.sacSound) {
+        out.push(c.movedHanging ? 'Oferece ' + PIECE_NAMES[c.piece] + ' de propósito — fica atacada e indefesa em ' + c.to : 'Troca desfavorável de propósito: dá ' + PIECE_NAMES[c.piece] + ' por ' + PIECE_NAMES[c.captured]);
+        out.push('O motor confirma: mesmo capturando, você continua melhor (' + c.evalUserText + ')');
+        if (c.mateForUs !== null) out.push('Na linha principal há mate em ' + c.mateForUs);
+      } else if (c.isSac) out.push('Sacrifício disponível, mas o motor diz que perde (' + c.evalUserText + ') — evitado');
+      else out.push('Nenhum sacrifício ganha nesta posição — segue o melhor lance');
+      out.push('Avaliação depois do lance: ' + c.evalUserText);
+    } else if (kind === 'sacMate') {
+      if (c.isSac && c.sacSound && c.mateForUs !== null) {
+        out.push('Sacrifício de mate: entrega ' + PIECE_NAMES[c.piece] + ' e vem mate em ' + c.mateForUs);
+        out.push('Siga a linha — cada lance dele é forçado');
+      } else if (c.isSac && c.sacSound) {
+        out.push('Sacrifício com ataque: a peça dada abre o rei dele');
+        if (c.isCheck) out.push('Xeque junto: ele não tem tempo de defender tudo');
+      } else out.push('Sem sacrifício de mate disponível — segue o melhor lance de ataque');
+      out.push('Avaliação depois do lance: ' + c.evalUserText);
+    } else if (kind === 'tal') {
+      if (c.isCheck) out.push('Xeque — estilo Tal: obriga ele a defender');
+      if (c.isSac && c.sacSound) out.push('Complica com material: peça oferecida (' + PIECE_NAMES[c.piece] + ')');
+      out.push('Ele fica com ' + c.oppMobilityAfter + ' lances possíveis (quanto menos, mais restrito)');
+      out.push('Avaliação depois do lance: ' + c.evalUserText);
+    } else if (kind === 'trade') {
+      if (c.captured) {
+        out.push('Tira ' + PIECE_NAMES[c.captured] + ' do tabuleiro — ' + c.piecesAfter + ' peça(s) restante(s)');
+        if (c.evalCpUser < -20) out.push('Atenção: a troca custa ' + (c.evalCpUser / 100).toFixed(2) + ' — feita porque o objetivo é simplificar');
+      } else if (ctx.hasCapture) out.push('As capturas disponíveis pioram demais a avaliação — lance que prepara uma troca melhor');
+      else out.push('Nenhuma captura disponível — lance que prepara a troca');
+      if (c.evalCpUser > 150 && c.captured) out.push('Você está na frente: trocar aproxima a vitória');
+      out.push('Avaliação depois do lance: ' + c.evalUserText);
+    } else if (kind === 'lean') {
+      if (c.captured && c.captured !== 'p') out.push('Troca peça (' + PIECE_NAMES[c.captured] + ') — exército enxuto: ' + c.piecesAfter + ' peça(s) em jogo');
+      else if (c.piecesAfter <= 8) out.push('Fase de finais: ' + c.piecesAfter + ' peça(s) em jogo');
+      else if (ctx.hasCapture) out.push('Só sobra troca de peão ou troca que piora — lance que mantém o jogo simples');
+      else out.push('Sem troca de peça disponível agora — lance que mantém o jogo simples');
+      if (c.kingAct > 0) out.push('Rei caminhando para o centro — técnica de final');
+      out.push('Avaliação depois do lance: ' + c.evalUserText);
+    } else if (kind === 'convert') {
+      if (c.mateForUs !== null) out.push(c.mateForUs === 0 ? 'Xeque-mate!' : 'Mate forçado em ' + c.mateForUs + ' — com poucas peças');
+      if (c.cornerPush > 0) out.push('Encurrala o rei dele no canto — técnica de mate com pouco material');
+      else if (c.edgePush > 0) out.push('Empurra o rei dele para a borda — técnica de mate com pouco material');
+      if (c.kingApproach > 0) out.push('Aproxima o seu rei do dele — o passo que decide o final');
+      if (c.passedPush > 0) out.push('Peão passado avança — cada casa vale mais');
+      if (c.mateForUs === null && !c.cornerPush && !c.edgePush && !c.kingApproach && !c.passedPush) out.push('Conversão: mantém a vantagem sem complicar');
+      out.push('Avaliação depois do lance: ' + c.evalUserText);
     }
     return out.slice(0, 3);
   }
@@ -486,6 +751,9 @@ window.CTA = window.CTA || {};
       });
       var topCpUser = scoreToCp(baseLines[0].scoreWhite, userColor);
 
+      var piecesBefore = countPieces(chess);
+      var ourKingBefore = kingSquare(chess, userColor), enemyKingBefore = kingSquare(chess, opposite(userColor));
+
       // Duração estimada da posição atual.
       var durationMoves = estimateRemaining(chess, topCpUser);
       var bestScoreUser = povScore(baseLines[0].scoreWhite, userColor);
@@ -507,6 +775,27 @@ window.CTA = window.CTA || {};
           list.push({ rank: list.length, multipv: 0, depth: 0, scoreWhite: null, uci: mirrorUci, san: sanFromUci(fen, mirrorUci), lineText: sanFromUci(fen, mirrorUci), extra: true });
         }
       }
+      // Modo Bonito: o lance que cria mais motivos táticos entra como candidato
+      // mesmo quando o motor não o lista no MultiPV (a avaliação dele decide depois).
+      if (mode === 'beauty') {
+        var bm = bestMotifMove(chess);
+        if (bm) {
+          var bmUci = bm.from + bm.to + (bm.promotion || '');
+          if (!list.some(function (l) { return l.uci === bmUci; })) {
+            list.push({ rank: list.length, multipv: 0, depth: 0, scoreWhite: null, uci: bmUci, san: bm.san, lineText: bm.san, extra: true });
+          }
+        }
+      }
+      // Modo Enxuto: a maior captura disponível entra como candidato.
+      if (mode === 'minimal') {
+        var bc = biggestCapture(chess);
+        if (bc) {
+          var bcUci = bc.from + bc.to + (bc.promotion || '');
+          if (!list.some(function (l) { return l.uci === bcUci; })) {
+            list.push({ rank: list.length, multipv: 0, depth: 0, scoreWhite: null, uci: bcUci, san: bc.san, lineText: bc.san, extra: true });
+          }
+        }
+      }
       var candidates = [];
       var p = Promise.resolve();
       list.forEach(function (line, idx) {
@@ -521,6 +810,7 @@ window.CTA = window.CTA || {};
 
           var afterFen = clone.fen();
           var oppTurn = clone.turn();
+          var enemyKingAfter0 = kingSquare(clone, opposite(userColor));
 
           // Posição terminal depois do nosso lance (mate, afogamento, empate):
           // o build wasm do motor trava com "go" em posição sem lances — trata direto.
@@ -544,13 +834,30 @@ window.CTA = window.CTA || {};
               develops: false, recaptures: false,
               evalUserText: weMated ? 'mate' : 'empate',
               evalCpUser: evalCpT, dropCp: dropCpT,
+              motifNames: weMated ? ['Mate'] : [], forkNames: [], forkHits: 0, forkHeavy: false, smothered: false,
+              discoveredCheck: false, discoveredAttacks: 0, newPins: 0, newRelPins: 0, newSkewers: 0, newXrays: 0,
+              threatsCreated: 0, isSac: false, sacValue: 0, sacSound: false, captureSac: false,
+              piecesAfter: piecesBefore, kingAct: 0, cornerPush: 0, kingApproach: 0, passedPush: 0,
+              oppMobilityAfter: 0, enemyKingZone: 0, repeatAfter: 0, shieldPawns: 0, mirrorMatch: false,
+              isMirrorMove: false, looseMirror: false, baitNew: false, bluffSafe: false, movedHanging: false,
               mateForUs: weMated ? 0 : null, mateAgainstUs: null,
               remaining: remainingT,
               hangBefore: th.hanging.length, hangAfter: 0, kingZoneAfter: 0,
               safety: safetyT, length: lengthT, natural: naturalT,
               oppHanging: 0, bestScore: evalCpT, attackScore: evalCpT + 1000, solidScore: evalCpT,
+              shieldScore: 0, lockScore: 0, holdScore: 0, lightningMate: 0, stormScore: 0, killScore: 0,
+              poisonScore: 0, forkScore: 0, bluffScore: 0, mirrorScore: 0, styleScore: 0, tasteScore: 0,
+              motifScore: 0, comboScore: 0, quietScore: 0, sacWinScore: 0, sacMateScore: 0, talScore: 0,
+              tradeScore: 0, leanScore: 0, convertScore: 0,
               replies: [], lineText: mv.san + (weMated ? '#' : '')
             });
+            if (weMated) {
+              // Mate dado domina qualquer modo: todas as políticas pontuam no topo.
+              var top = candidates[candidates.length - 1];
+              ['shieldScore', 'lockScore', 'holdScore', 'lightningMate', 'stormScore', 'killScore', 'poisonScore', 'forkScore', 'bluffScore',
+                'mirrorScore', 'styleScore', 'tasteScore', 'motifScore', 'comboScore', 'quietScore', 'sacWinScore', 'sacMateScore', 'talScore',
+                'tradeScore', 'leanScore', 'convertScore'].forEach(function (k) { top[k] = 1000000; });
+            }
             return;
           }
 
@@ -704,6 +1011,56 @@ window.CTA = window.CTA || {};
               (oppProfile.last && !!oppProfile.last.captured === !!mv.captured ? 30 : 0) +
               evalCpUser * 0.35 + tasteGuard;
 
+            // ---- Modo Bonito: lances "com nome" (garfo, cravada, espeto, descoberta, raio-X) ----
+            var mi = motifInfo(chess, clone, mv, isCheck, fork, forkHits, forkNames);
+            var motifNames = mi.names, forkHeavy = mi.forkHeavy, smothered = mi.smothered;
+            var motifScore = mi.score + evalCpUser * 0.5 + (evalCpUser < -100 ? -5000 : 0);
+            var comboOk = evalCpUser >= -60 && dropCp <= 150;
+            var comboScore = (mateForUs !== null ? 100000 - mateForUs * 1000 : 0) + (isCheck ? 45 : 0) +
+              oppHanging * 60 + (mv.captured ? VAL[mv.captured] * 0.4 : 0) + motifNames.length * 50 +
+              evalCpUser * 0.5 + (comboOk ? 0 : -5000);
+            var quietScore = (!isCheck && !mv.captured ? 80 : 0) + mi.threatsCreated * 50 + oppHanging * 60 +
+              (mateForUs !== null ? 100000 - mateForUs * 1000 : 0) + evalCpUser * 0.5 + (evalCpUser < -80 ? -5000 : 0);
+
+            // ---- Modo Sacrifício: dá a peça, mas só se o motor confirma que ganha ----
+            var captureSac = !!(mv.captured && VAL[mv.piece] > VAL[mv.captured] &&
+              typeof clone.isAttacked === 'function' && clone.isAttacked(mv.to, opposite(userColor)));
+            var sacValue = movedHanging ? VAL[mv.promotion || mv.piece] : (captureSac ? VAL[mv.piece] - VAL[mv.captured] : 0);
+            var isSac = sacValue > 0;
+            var sacSound = isSac && (evalCpUser >= -50 || mateForUs !== null);
+            var sacWinScore = (isSac ? (sacSound ? 400 + sacValue * 1.2 : -5000) : 0) + evalCpUser * 0.8 +
+              (mateForUs !== null ? 500 - mateForUs * 50 : 0);
+            var sacMateScore = (isSac && sacSound && mateForUs !== null ? 100000 - mateForUs * 2000 : 0) +
+              (isSac && sacSound ? 300 + sacValue : (isSac ? -5000 : 0)) + attackScore * 0.3 + evalCpUser * 0.4;
+            var talScore = (isCheck ? 80 : 0) + (isSac ? (sacSound ? sacValue * 0.8 : -5000) : 0) +
+              clamp(40 - oppMobilityAfter, 0, 40) * 2 + (mv.captured ? VAL[mv.captured] * 0.3 : 0) +
+              evalCpUser * 0.4 + (evalCpUser < -120 ? -5000 : 0);
+
+            // ---- Modo Enxuto: ganhar com poucas peças ----
+            var piecesAfter = countPieces(clone);
+            var kingAct = (piecesAfter <= 8 && mv.piece === 'k') ? Math.round((distCenter(mv.from) - distCenter(mv.to)) * 25) : 0;
+            // No modo Enxuto a troca é o objetivo: aceita até 0.8 peão de concessão, nunca mais.
+            var tradeOk = evalCpUser >= -80;
+            var tradeScore = (mv.captured ? VAL[mv.captured] : 0) +
+              (mv.captured && mv.captured !== 'p' && mv.piece !== 'p' ? 40 : 0) +
+              (evalCpUser > 150 && mv.captured ? 30 : 0) + evalCpUser * 0.6 + (tradeOk ? 0 : -5000);
+            var leanScore = (mv.captured && mv.captured !== 'p' ? VAL[mv.captured] * 0.8 + 60 : 0) +
+              (piecesAfter <= 8 ? 60 : 0) + (piecesAfter <= 4 ? 80 : 0) + (piecesAfter < piecesBefore ? 20 : 0) +
+              kingAct + evalCpUser * 0.5 + (tradeOk ? 0 : -5000);
+            // Só conta se o lance MUDA a situação do rei dele (senão qualquer lance "empurra" um rei parado na borda).
+            var edgeBefore = enemyKingBefore ? distToEdge(enemyKingBefore) : 3, edgeAfter = enemyKingAfter0 ? distToEdge(enemyKingAfter0) : 3;
+            var cornerBefore = isCorner(enemyKingBefore), cornerAfter = isCorner(enemyKingAfter0);
+            var edgePush = edgeAfter < edgeBefore ? 30 : 0;
+            var cornerPush = cornerAfter && !cornerBefore ? 80 : 0;
+            var ourKingAfter = kingSquare(clone, userColor);
+            var kingApproach = (piecesAfter <= 8 && ourKingAfter && enemyKingAfter0 && ourKingBefore && enemyKingBefore &&
+              chebyshev(ourKingAfter, enemyKingAfter0) < chebyshev(ourKingBefore, enemyKingBefore)) ? 30 : 0;
+            var pawnRank = mv.to[1] ? parseInt(mv.to[1], 10) : 0;
+            var passedPush = (mv.piece === 'p' && isPassedPawn(clone, mv.to, userColor))
+              ? 20 + (userColor === 'w' ? pawnRank - 2 : 9 - pawnRank) * 6 : 0;
+            var convertScore = (mateForUs !== null ? 100000 - mateForUs * 2000 : 0) + edgePush + cornerPush + kingApproach +
+              passedPush + evalCpUser * 0.5 + (evalCpUser < -50 ? -5000 : 0);
+
             var replies = rlines.slice(0, 3).map(function (l) {
               return {
                 san: sanFromUci(afterFen, l.pv[0]),
@@ -734,6 +1091,12 @@ window.CTA = window.CTA || {};
               lightningMate: lightningMate, stormScore: stormScore, killScore: killScore,
               poisonScore: poisonScore, forkScore: forkScore, bluffScore: bluffScore,
               mirrorScore: mirrorScore, styleScore: styleScore, tasteScore: tasteScore,
+              motifNames: motifNames, forkHeavy: forkHeavy, discoveredCheck: mi.discoveredCheck, discoveredAttacks: mi.discoveredAttacks,
+              newPins: mi.newPins, newRelPins: mi.newRelPins, newSkewers: mi.newSkewers, newXrays: mi.newXrays, smothered: smothered,
+              threatsCreated: mi.threatsCreated, isSac: isSac, sacValue: sacValue, sacSound: sacSound, captureSac: captureSac,
+              piecesAfter: piecesAfter, kingAct: kingAct, edgePush: edgePush, cornerPush: cornerPush, kingApproach: kingApproach, passedPush: passedPush,
+              motifScore: motifScore, comboScore: comboScore, quietScore: quietScore, sacWinScore: sacWinScore, sacMateScore: sacMateScore, talScore: talScore,
+              tradeScore: tradeScore, leanScore: leanScore, convertScore: convertScore,
               replies: replies,
               lineText: pvSan(fen, [line.uci].concat(best ? best.pv.slice(0, 5) : []), 6).join(' ')
             });
@@ -849,7 +1212,9 @@ window.CTA = window.CTA || {};
             var copy = {};
             Object.keys(c).forEach(function (k) { copy[k] = c[k]; });
             copy.kind = kind;
-            copy.why = whyFor(kind, c, { th: th, opp: oppProfile, mirrorSan: mirrorLegal ? sanFromUci(fen, mirrorUci) : null });
+            copy.why = whyFor(kind, c, { th: th, opp: oppProfile, mirrorSan: mirrorLegal ? sanFromUci(fen, mirrorUci) : null, hasCapture: chess.moves().some(function (m) { return !!m.captured; }) });
+            // Mate dado: os cards dos modos especiais avisam em vez de dizer "não disponível".
+            if (c.mateForUs === 0 && SPECIAL_KINDS.indexOf(kind) >= 0) copy.why = ['Xeque-mate — a partida acaba aqui, a seu favor'].concat(copy.why.slice(0, 2));
             return copy;
           }
         });
@@ -890,6 +1255,11 @@ window.CTA = window.CTA || {};
 
   NS.Survival = {
     MODE_KINDS: MODE_KINDS,
+    // expostos para testes unitários dos detectores táticos
+    _internals: {
+      sliderMotifs: sliderMotifs, movedPieceAttacks: movedPieceAttacks, attackedEnemySquares: attackedEnemySquares,
+      isPassedPawn: isPassedPawn, kingSurrounded: kingSurrounded, countPieces: countPieces, kingSquare: kingSquare
+    },
     analyze: analyze,
     quickEval: quickEval,
     threats: threats,

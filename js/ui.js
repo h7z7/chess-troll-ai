@@ -13,7 +13,10 @@ window.CTA = window.CTA || {};
     shield: '#38bdf8', lock: '#818cf8', draw: '#94a3b8',
     mate: '#f87171', storm: '#fb923c', kill: '#facc15',
     poison: '#a3e635', fork: '#2dd4bf', bluff: '#e879f9',
-    mirror: '#f472b6', style: '#c084fc', mimic: '#fda4af'
+    mirror: '#f472b6', style: '#c084fc', mimic: '#fda4af',
+    motif: '#f5d0fe', combo: '#fde68a', quiet: '#a5b4fc',
+    sacWin: '#f43f5e', sacMate: '#ef4444', tal: '#fb7185',
+    trade: '#5eead4', lean: '#a7f3d0', convert: '#c4b5fd'
   };
 
   function escapeHtml(s) {

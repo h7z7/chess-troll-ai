@@ -17,7 +17,10 @@ window.CTA = window.CTA || {};
     shield: 'Escudo do rei', lock: 'Jogo travado', draw: 'Segurar o empate',
     mate: 'Mate mais rápido', storm: 'Tempestade no rei', kill: 'Ganho de material',
     poison: 'Peça envenenada', fork: 'Garfo', bluff: 'Parece erro',
-    mirror: 'Espelho', style: 'Estilo dele', mimic: 'Mesmo gosto'
+    mirror: 'Espelho', style: 'Estilo dele', mimic: 'Mesmo gosto',
+    motif: 'Lance com nome', combo: 'Jogada de efeito', quiet: 'Lance silencioso',
+    sacWin: 'Sacrifício ganhador', sacMate: 'Sacrifício de mate', tal: 'Estilo Tal',
+    trade: 'Troca geral', lean: 'Final enxuto', convert: 'Conversão mínima'
   };
   var KIND_SHORT = {
     defensive: 'Defensiva', longest: 'Longa', natural: 'Natural',
@@ -25,11 +28,15 @@ window.CTA = window.CTA || {};
     shield: 'Escudo', lock: 'Travar', draw: 'Empate',
     mate: 'Mate', storm: 'Tempestade', kill: 'Material',
     poison: 'Isca', fork: 'Garfo', bluff: 'Bluff',
-    mirror: 'Espelho', style: 'Estilo', mimic: 'Gosto'
+    mirror: 'Espelho', style: 'Estilo', mimic: 'Gosto',
+    motif: 'Nome', combo: 'Efeito', quiet: 'Silencioso',
+    sacWin: 'Sac.', sacMate: 'Sac. mate', tal: 'Tal',
+    trade: 'Troca', lean: 'Enxuto', convert: 'Conversão'
   };
   var MODE_NAME = {
     survival: 'Sobrevivência', win: 'Vitória', fortress: 'Fortaleza',
-    lightning: 'Mate Relâmpago', bait: 'Isca', mimic: 'Imitador'
+    lightning: 'Mate Relâmpago', bait: 'Isca', mimic: 'Imitador',
+    beauty: 'Bonito', sacrifice: 'Sacrifício', minimal: 'Enxuto'
   };
 
   var state = {

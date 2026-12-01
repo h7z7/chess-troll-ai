@@ -41,7 +41,10 @@ window.CTA = window.CTA || {};
     fortress: 'MODO FORTALEZA — defesa extrema: rei sempre protegido, jogo travado (pouca mobilidade para o adversário) e busca de empate por repetição quando estiver pior. Não perder é o único objetivo.',
     lightning: 'MODO MATE RELÂMPAGO — caçar o mate mais rápido a qualquer custo; sem mate forçado, máxima pressão sobre o rei adversário (xeques, casas atacadas, peças penduradas).',
     bait: 'MODO ISCA — armadilhas: oferecer material "envenenado" cuja captura pelo adversário perde, criar garfos e lances que parecem erro mas não são. Swindle com segurança.',
-    mimic: 'MODO IMITADOR — trollagem estilística: jogar no mesmo estilo do adversário (espelhar os lances dele, usar a peça favorita dele, atacar na ala preferida dele), mantendo a posição jogável.'
+    mimic: 'MODO IMITADOR — trollagem estilística: jogar no mesmo estilo do adversário (espelhar os lances dele, usar a peça favorita dele, atacar na ala preferida dele), mantendo a posição jogável.',
+    beauty: 'MODO BONITO — jogar bonito e vencer: priorizar lances táticos "com nome" (garfo, cravada, espeto, ataque/xeque descoberto, raio-X, enfiadinha), jogadas de efeito e lances silenciosos que criam ameaças — mas somente quando o motor confirma que o lance é bom. Beleza nunca à custa da corretude.',
+    sacrifice: 'MODO SACRIFÍCIO — sacrificar peças de propósito (oferecer peça, troca desfavorável) SOMENTE quando o motor confirma que o sacrifício é ganhador (avaliação mantida ou mate forçado). Se o sacrifício disponível perde, diga claramente para não fazê-lo e aponte a alternativa.',
+    minimal: 'MODO ENXUTO — vencer com poucas peças: trocar o máximo possível (sobretudo peças pesadas), caminhar para um final enxuto e converter com técnica (rei ativo, peões passados, encurralar o rei adversário).'
   };
   var MODE_TITLES = {
     survival: 'sobrevivência (prolongar a partida)',
@@ -49,7 +52,10 @@ window.CTA = window.CTA || {};
     fortress: 'fortaleza (defesa extrema e empate)',
     lightning: 'mate relâmpago (mate o mais rápido possível)',
     bait: 'isca (armadilhas e peça envenenada)',
-    mimic: 'imitador (jogar no estilo do adversário)'
+    mimic: 'imitador (jogar no estilo do adversário)',
+    beauty: 'bonito (lances táticos com nome e jogadas de efeito, sem perder)',
+    sacrifice: 'sacrifício (entregar material só quando o motor confirma que ganha)',
+    minimal: 'enxuto (trocar tudo e vencer com poucas peças)'
   };
 
   function systemPromptFor(mode) {
