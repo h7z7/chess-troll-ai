@@ -45,7 +45,7 @@ window.CTA = window.CTA || {};
     beauty: 'MODO BONITO — jogar bonito e vencer: priorizar lances táticos "com nome" (garfo, cravada, espeto, ataque/xeque descoberto, raio-X, enfiadinha), jogadas de efeito e lances silenciosos que criam ameaças — mas somente quando o motor confirma que o lance é bom. Beleza nunca à custa da corretude.',
     sacrifice: 'MODO SACRIFÍCIO — sacrificar peças de propósito (oferecer peça, troca desfavorável) SOMENTE quando o motor confirma que o sacrifício é ganhador (avaliação mantida ou mate forçado). Se o sacrifício disponível perde, diga claramente para não fazê-lo e aponte a alternativa.',
     minimal: 'MODO ENXUTO — vencer com poucas peças: trocar o máximo possível (sobretudo peças pesadas), caminhar para um final enxuto e converter com técnica (rei ativo, peões passados, encurralar o rei adversário).',
-    amateur: 'MODO AMADOR (600–900 Elo) — jogar como uma pessoa desse nível jogaria, não como um motor: os três cartões mostram o lance típico de um 600, de um 750 e de um 900 (capturas, xeques, desenvolvimento e roque pesam mais; a avaliação profunda pesa menos quanto mais fraco o nível). O resultado fica aberto — dá para ganhar ou perder. Explique os lances em português simples, dizendo o que cada nível veria e deixaria de ver, sem sugerir lances fora das linhas do motor.'
+    amateur: 'MODO AMADOR (precisão 60–70%, nível 600–900 Elo) — jogar como uma pessoa desse nível jogaria, não como um motor: os três cartões escolhem, entre os lances possíveis, o que perde um tanto fixo para o melhor lance do motor (≈60%, ≈65% e ≈70% de precisão), sem nunca entregar peça de graça nem entrar em mate. O resultado fica aberto — dá para ganhar ou perder. Explique os lances em português simples, dizendo quanto cada um custa e o que um jogador desse nível deixaria de ver, sem sugerir lances fora das linhas do motor.'
   };
   var MODE_TITLES = {
     survival: 'sobrevivência (prolongar a partida)',
@@ -57,7 +57,7 @@ window.CTA = window.CTA || {};
     beauty: 'bonito (lances táticos com nome e jogadas de efeito, sem perder)',
     sacrifice: 'sacrifício (entregar material só quando o motor confirma que ganha)',
     minimal: 'enxuto (trocar tudo e vencer com poucas peças)',
-    amateur: 'amador (jogar como uma pessoa de 600 a 900 Elo)'
+    amateur: 'amador (precisão de 60 a 70%, como uma pessoa de 600 a 900 Elo)'
   };
 
   function systemPromptFor(mode) {

@@ -673,6 +673,8 @@ window.CTA = window.CTA || {};
       out.push('Avaliação depois do lance: ' + c.evalUserText);
     } else if (kind === 'am600' || kind === 'am750' || kind === 'am900') {
       var lvl = kind === 'am600' ? '600' : kind === 'am750' ? '750' : '900';
+      var pct = kind === 'am600' ? '60' : kind === 'am750' ? '65' : '70';
+      var alvo = kind === 'am600' ? '1.3' : kind === 'am750' ? '1.0' : '0.8';
       var attr = [];
       if (c.isCapture) attr.push('Captura ' + PIECE_NAMES[c.captured] + ' em ' + c.to);
       if (c.isCheck) attr.push('dá xeque');
@@ -682,12 +684,11 @@ window.CTA = window.CTA || {};
       if (c.isCastle) attr.push('faz o roque');
       else if (c.develops) attr.push('desenvolve ' + PIECE_NAMES[c.piece]);
       out.push(attr.length
-        ? attr.join(', ') + ' — é o que chama a atenção de quem tem ' + lvl
-        : 'Lance simples, sem tática — o tipo de lance que sai natural para quem tem ' + lvl);
+        ? attr.join(', ') + ' — lance comum de quem tem ~' + lvl + ' (mira ≈' + pct + '% de precisão)'
+        : 'Lance simples, sem tática — o tipo de lance que sai natural para um ' + lvl + ' (mira ≈' + pct + '% de precisão)');
       var cost;
-      if (c.dropCp >= 80) cost = 'Custa ~' + (c.dropCp / 100).toFixed(1) + (c.dropCp >= 150 ? ' peões' : ' peão') + ' na conta do motor — quem tem ' + lvl + ' normalmente não vê isso';
-      else if (c.dropCp >= 30) cost = 'Um pouco inferior ao melhor lance do motor (' + (c.dropCp / 100).toFixed(1) + ' peão) — normal para ' + lvl;
-      else cost = 'Coincide com o que o motor aprova';
+      if (c.dropCp >= 30) cost = 'Custa ~' + (c.dropCp / 100).toFixed(1) + (c.dropCp >= 150 ? ' peões' : ' peão') + ' para o melhor lance do motor (alvo do nível: ~' + alvo + ')';
+      else cost = 'O motor não listou lance que perca ' + alvo + ' peão aqui — este custa só ~' + (c.dropCp / 100).toFixed(1) + ', e a precisão desta jogada fica acima do alvo';
       if (c.hangAfter === 1) cost += '; uma peça sua fica atacada e sem defesa depois do lance';
       else if (c.hangAfter > 1) cost += '; ' + c.hangAfter + ' peças suas ficam atacadas e sem defesa depois do lance';
       out.push(cost, 'Avaliação depois do lance: ' + c.evalUserText);
@@ -751,10 +752,12 @@ window.CTA = window.CTA || {};
     oppProfile.checkRate = oppProfile.count ? oppProfile.checks / oppProfile.count : 0;
     oppProfile.wing = oppProfile.count ? (wingSum / oppProfile.count < 3.5 ? 'q' : 'k') : null; // ala da dama vs ala do rei
 
+    // Modo Amador precisa de uma lista larga de lances (inclui os medianos) para mirar a perda alvo.
     var basePromise = engine.analyze(fen, {
       depth: settings.depth,
-      multipv: Math.max(3, settings.candidates),
-      movetime: settings.movetime
+      multipv: mode === 'amateur' ? Math.max(16, settings.candidates) : Math.max(3, settings.candidates),
+      // mais linhas pedem mais tempo; no modo Amador não há reanálise por candidato, então compensa
+      movetime: mode === 'amateur' ? Math.round(settings.movetime * 1.5) : settings.movetime
     });
 
     return basePromise.then(function (base) {
@@ -767,7 +770,8 @@ window.CTA = window.CTA || {};
           rank: i, multipv: l.multipv, depth: l.depth,
           scoreWhite: toWhite(l.score, turn),
           uci: uci, san: sanFromUci(fen, uci),
-          lineText: pvSan(fen, l.pv, 8).join(' ')
+          lineText: pvSan(fen, l.pv, 8).join(' '),
+          pv: l.pv
         };
       });
       var topCpUser = scoreToCp(baseLines[0].scoreWhite, userColor);
@@ -782,7 +786,7 @@ window.CTA = window.CTA || {};
         durationMoves = Math.min(durationMoves, Math.max(1, Math.abs(bestScoreUser.value)));
       }
 
-      var list = baseLines.slice(0, settings.candidates);
+      var list = baseLines.slice(0, mode === 'amateur' ? 30 : settings.candidates);
 
       // Modo Imitador: o espelho vertical do último lance do adversário entra
       // como candidato mesmo quando o motor não o lista no MultiPV.
@@ -816,6 +820,31 @@ window.CTA = window.CTA || {};
             list.push({ rank: list.length, multipv: 0, depth: 0, scoreWhite: null, uci: bcUci, san: bc.san, lineText: bc.san, extra: true });
           }
         }
+      }
+      // Modo Amador: o amador também considera lances "qualquer" que o motor nem lista (senão, em
+      // posição tranquila, só existem lances bons e não há como mirar a perda alvo). Escolhe, com
+      // sorteio fixo pela posição (mesma posição → mesmos lances), até 3 lances legais fora da lista
+      // cuja casa de destino não esteja atacada (não pendura peça à toa). O motor os avalia depois.
+      if (mode === 'amateur') {
+        var legalAm = chess.moves({ verbose: true });
+        var inList = {};
+        list.forEach(function (l) { inList[l.uci] = true; });
+        var safeAm = legalAm.filter(function (m) {
+          var u = m.from + m.to + (m.promotion || '');
+          if (inList[u]) return false;
+          var cl = newChess(fen);
+          try { cl.move({ from: m.from, to: m.to, promotion: m.promotion || 'q' }); } catch (e) { return false; }
+          return typeof cl.isAttacked !== 'function' || !cl.isAttacked(m.to, opposite(turn));
+        });
+        var seedAm = 7;
+        for (var si = 0; si < fen.length; si++) seedAm = (seedAm * 31 + fen.charCodeAt(si)) >>> 0;
+        var rndAm = function () { seedAm = (seedAm * 1103515245 + 12345) >>> 0; return seedAm / 4294967296; };
+        var extraAm = [];
+        while (safeAm.length && extraAm.length < 3) extraAm.push(safeAm.splice(Math.floor(rndAm() * safeAm.length), 1)[0]);
+        extraAm.forEach(function (m) {
+          var u = m.from + m.to + (m.promotion || '');
+          list.push({ rank: list.length, multipv: 0, depth: 0, scoreWhite: null, uci: u, san: m.san, lineText: m.san, extra: true, amateurPick: true });
+        });
       }
       var candidates = [];
       var p = Promise.resolve();
@@ -882,20 +911,30 @@ window.CTA = window.CTA || {};
             return;
           }
 
-          return engine.analyze(afterFen, {
-            depth: Math.max(6, settings.depth - 4),
-            multipv: 3,
-            movetime: Math.max(150, Math.round(settings.movetime * 0.45))
-          }).then(function (resp) {
-            var rlines = (resp.lines.length ? resp.lines : []).map(function (l) {
+          // Modo Amador: a avaliação da própria linha-base já basta (mesma busca do topo → perda consistente,
+          // e rápido: sem reanálise por candidato). Candidatos injetados (extra) continuam sendo analisados.
+          var fast = mode === 'amateur' && !line.extra;
+          var afterPromise = fast
+            ? Promise.resolve({ lines: [], fast: true })
+            : engine.analyze(afterFen, {
+              depth: Math.max(6, settings.depth - 4),
+              multipv: 3,
+              movetime: Math.max(150, Math.round(settings.movetime * 0.45))
+            });
+          return afterPromise.then(function (resp) {
+            var rlines = (resp.lines && resp.lines.length ? resp.lines : []).map(function (l) {
               return { multipv: l.multipv, depth: l.depth, scoreWhite: toWhite(l.score, oppTurn), pv: l.pv };
             });
             var best = rlines[0];
-            var evalAfterWhite = best ? best.scoreWhite : { type: 'cp', value: 0 };
+            var evalAfterWhite = best ? best.scoreWhite : (line.scoreWhite || { type: 'cp', value: 0 });
             var evalAfterUser = povScore(evalAfterWhite, userColor);
             var evalCpUser = scoreToCp(evalAfterWhite, userColor);
 
             var mateForUs = null, mateAgainstUs = null;
+            if (resp.fast && line.scoreWhite && line.scoreWhite.type === 'mate') {
+              var uFast = povScore(line.scoreWhite, userColor).value;
+              if (uFast > 0) mateForUs = uFast; else mateAgainstUs = -uFast;
+            }
             rlines.forEach(function (l) {
               if (l.scoreWhite.type !== 'mate') return;
               var u = povScore(l.scoreWhite, userColor).value;
@@ -1086,25 +1125,16 @@ window.CTA = window.CTA || {};
             // Quanto mais fraco o nível, mais pesam captura, xeque e "ataque" e menos pesa a
             // avaliação do motor (a pessoa não calcula até o fim). Nunca recomenda lance que
             // perca mais do que a tolerância do nível nem que entre em mate contra você.
-            var capValAm = mv.captured ? VAL[mv.captured] : 0;
-            var amAttack = forkHits >= 2 ? 2 : (enemyKingZone > 0 ? 1 : 0); // garfo vale mais que "olhar o rei"
-            var amKingEarly = (mv.piece === 'k' && !isCastle && moveNumber <= 20) ? 1 : 0;
-            // Nota = −(quanto perde para o melhor lance) × w + atrações do nível. cap/chk/atk ÷ w ≈
-            // quantos cp abaixo do melhor lance o nível ainda aceita por causa da atração
-            // (600: ~2,5 peões · 750: ~0,8 · 900: ~0,2); tol é o teto duro.
-            var AM = {
-              600: { w: 0.50, cap: 120, capV: 10, chk: 100, dev: 15, castle: 20, atk: 40, oppHang: 20, hang: 10, movedHang: 20, king: 10, tol: 300 },
-              750: { w: 0.60, cap: 50, capV: 4, chk: 40, dev: 25, castle: 35, atk: 15, oppHang: 20, hang: 60, movedHang: 60, king: 30, tol: 150 },
-              900: { w: 0.80, cap: 18, capV: 2, chk: 16, dev: 20, castle: 30, atk: 6, oppHang: 15, hang: 150, movedHang: 120, king: 40, tol: 80 }
-            };
+            // ---- Modo Amador: cada cartão MIRA uma perda fixa contra o melhor lance ----
+            // Pela fórmula de win% da Chess.com, perder ~130 cp num lance ≈ 58% de precisão, ~105 ≈ 64%, ~80 ≈ 72%.
+            // Escolhe o lance cuja perda (dropCp) fica mais perto do alvo; nunca acima de tol (não entrega peça)
+            // nem em mate contra. Mate em 1 sempre aparece.
+            var AM = { 600: { target: 130, tol: 320 }, 750: { target: 105, tol: 260 }, 900: { target: 80, tol: 200 } };
+            var amAttract = (mv.captured ? 6 : 0) + (isCheck ? 4 : 0) + ((develops || isCastle) ? 2 : 0) + (forkHits >= 2 ? 3 : 0);
             var amScoreOf = function (p) {
-              return (mateForUs !== null ? 100000 - mateForUs * 1000 : 0) +
-                ((dropCp > p.tol || mateAgainstUs !== null) ? -5000 : 0) -
-                dropCp * p.w +
-                (mv.captured ? p.cap + capValAm * p.capV : 0) +
-                (isCheck ? p.chk : 0) + (develops ? p.dev : 0) + (isCastle ? p.castle : 0) +
-                amAttack * p.atk + (oppHanging > 0 ? p.oppHang : 0) -
-                hangAfter * p.hang - (movedHanging ? p.movedHang : 0) - (amKingEarly ? p.king : 0);
+              if (mateForUs === 0) return 1000000;
+              var guard = (mateAgainstUs !== null || dropCp > p.tol) ? -5000 : 0;
+              return guard - Math.abs(dropCp - p.target) * 10 + amAttract;
             };
             var am600Score = amScoreOf(AM[600]), am750Score = amScoreOf(AM[750]), am900Score = amScoreOf(AM[900]);
 
@@ -1116,6 +1146,13 @@ window.CTA = window.CTA || {};
                 lineText: pvSan(afterFen, l.pv, 6).join(' ')
               };
             });
+            if (!replies.length && line.pv && line.pv[1]) {
+              // caminho rápido: a resposta dele vem da PV da linha-base
+              replies = [{
+                san: sanFromUci(afterFen, line.pv[1]), uci: line.pv[1],
+                evalUserText: fmtScore(evalAfterUser), lineText: pvSan(fen, line.pv, 6).join(' ')
+              }];
+            }
 
             candidates.push({
               rank: idx, san: mv.san, uci: line.uci, from: mv.from, to: mv.to,
@@ -1146,7 +1183,9 @@ window.CTA = window.CTA || {};
               tradeScore: tradeScore, leanScore: leanScore, convertScore: convertScore,
               am600Score: am600Score, am750Score: am750Score, am900Score: am900Score,
               replies: replies,
-              lineText: pvSan(fen, [line.uci].concat(best ? best.pv.slice(0, 5) : []), 6).join(' ')
+              lineText: best
+                ? pvSan(fen, [line.uci].concat(best.pv.slice(0, 5)), 6).join(' ')
+                : (line.pv ? pvSan(fen, line.pv, 6).join(' ') : mv.san)
             });
           });
         });
@@ -1172,13 +1211,13 @@ window.CTA = window.CTA || {};
         });
         var amNote = {};
         if (mode === 'amateur') {
-          var lvName = { am600: '600', am750: '750', am900: '900' };
+          var lvName = { am600: '60%', am750: '65%', am900: '70%' };
           pairs.forEach(function (pair) {
             var mine = recs[pair[0]];
             if (!mine) return;
             var same = pairs.filter(function (q) { return recs[q[0]] && recs[q[0]].uci === mine.uci; }).map(function (q) { return lvName[q[0]]; });
-            if (same.length === 3) amNote[pair[0]] = 'Nesta posição, 600, 750 e 900 jogariam o mesmo lance';
-            else if (same.length === 2) amNote[pair[0]] = 'Aqui o ' + same.join(' e o ') + ' jogariam o mesmo lance';
+            if (same.length === 3) amNote[pair[0]] = 'Nesta posição os três níveis escolhem o mesmo lance';
+            else if (same.length === 2) amNote[pair[0]] = 'Aqui os níveis ' + same.join(' e ') + ' escolhem o mesmo lance';
           });
         }
 
@@ -1255,7 +1294,7 @@ window.CTA = window.CTA || {};
               attackedCount: th.attackedCount,
               mateRisk: mateRisk
             },
-            baseLines: baseLines.map(function (l) {
+            baseLines: baseLines.slice(0, Math.max(6, settings.candidates)).map(function (l) {
               return {
                 rank: l.rank, san: l.san, uci: l.uci,
                 evalUserText: fmtScore(povScore(l.scoreWhite, userColor)),

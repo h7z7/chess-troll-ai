@@ -21,7 +21,7 @@ window.CTA = window.CTA || {};
     motif: 'Lance com nome', combo: 'Jogada de efeito', quiet: 'Lance silencioso',
     sacWin: 'Sacrifício ganhador', sacMate: 'Sacrifício de mate', tal: 'Estilo Tal',
     trade: 'Troca geral', lean: 'Final enxuto', convert: 'Conversão mínima',
-    am600: 'Lance de 600', am750: 'Lance de 750', am900: 'Lance de 900'
+    am600: 'Precisão ~60%', am750: 'Precisão ~65%', am900: 'Precisão ~70%'
   };
   var KIND_SHORT = {
     defensive: 'Defensiva', longest: 'Longa', natural: 'Natural',
@@ -33,7 +33,7 @@ window.CTA = window.CTA || {};
     motif: 'Nome', combo: 'Efeito', quiet: 'Silencioso',
     sacWin: 'Sac.', sacMate: 'Sac. mate', tal: 'Tal',
     trade: 'Troca', lean: 'Enxuto', convert: 'Conversão',
-    am600: '600', am750: '750', am900: '900'
+    am600: '60%', am750: '65%', am900: '70%'
   };
   var MODE_NAME = {
     survival: 'Sobrevivência', win: 'Vitória', fortress: 'Fortaleza',
